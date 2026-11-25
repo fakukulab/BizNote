@@ -3,6 +3,7 @@ import SwiftData
 
 struct IntegrationSettingsView: View {
     @AppStorage("integration.syncEventsWithCalendar") private var syncEventsWithCalendar: Bool = false
+    @AppStorage(CalendarReminderSyncService.workLogCalendarSyncKey) private var syncWorkLogEventsWithCalendar = false
     @AppStorage("integration.syncTasksWithReminders") private var syncTasksWithReminders: Bool = false
     @AppStorage("integration.selectedEventCalendarIdentifier") private var selectedEventCalendarIdentifier: String = ""
     @AppStorage("integration.selectedReminderListIdentifier") private var selectedReminderListIdentifier: String = ""
@@ -12,6 +13,7 @@ struct IntegrationSettingsView: View {
     @Query private var notes: [Note]
 
     @State private var eventCalendars: [CalendarReminderSyncService.Destination] = []
+    @State private var showWorkLogCalendarError = false
     @State private var reminderLists: [CalendarReminderSyncService.Destination] = []
 
     var body: some View {
@@ -32,6 +34,16 @@ struct IntegrationSettingsView: View {
                 }
             } footer: {
                 Text(String(localized: "settings.iCloud.syncEventsWithCalendar.hint", defaultValue: "선택한 iCloud 캘린더에 행사 일정이 추가됩니다."))
+            }
+
+            Section {
+                Toggle(isOn: $syncWorkLogEventsWithCalendar) {
+                    Label(String(localized: "settings.iCloud.syncWorkLogEventsWithCalendar",
+                                 defaultValue: "Sync key events with Calendar"), systemImage: "calendar.badge.clock")
+                }
+            } footer: {
+                Text(String(localized: "settings.iCloud.syncWorkLogEventsWithCalendar.hint",
+                            defaultValue: "Sync work log events with the selected calendar, or the default calendar if none is available."))
             }
 
             Section {
@@ -62,6 +74,25 @@ struct IntegrationSettingsView: View {
                 await refreshEventCalendars(requestAccess: true)
                 await syncExistingEvents()
             }
+        }
+        .onChange(of: syncWorkLogEventsWithCalendar) { _, enabled in
+            guard enabled else { return }
+            Task {
+                let authorized = await CalendarReminderSyncService.shared.authorizeWorkLogCalendarSync()
+                guard syncWorkLogEventsWithCalendar else { return }
+                if authorized {
+                    await syncExistingWorkLogEvents()
+                } else {
+                    showWorkLogCalendarError = true
+                }
+            }
+        }
+        .alert(String(localized: "workLog.calendarError", defaultValue: "Calendar sync failed"),
+               isPresented: $showWorkLogCalendarError) {
+            Button(String(localized: "action.ok", defaultValue: "OK"), role: .cancel) {}
+        } message: {
+            Text(String(localized: "workLog.calendarError.hint",
+                        defaultValue: "Check Calendar access in Settings and try again. Your work log is saved."))
         }
         .onChange(of: syncTasksWithReminders) { _, enabled in
             guard enabled else { return }
@@ -114,6 +145,30 @@ struct IntegrationSettingsView: View {
             await CalendarReminderSyncService.shared.syncEvent(for: preset)
         }
         try? context.save()
+    }
+
+    private func syncExistingWorkLogEvents() async {
+        let service = CalendarReminderSyncService.shared
+        var syncFailed = false
+        for note in notes where !note.isCustomCategory && note.category == .workLog {
+            guard let initial = TemplateCoder.decode(WorkLogTemplateData.self, from: note.templateData) else { continue }
+            for entry in initial.majorEvents where entry.startDate != nil && entry.endDate != nil {
+                guard !Task.isCancelled, syncWorkLogEventsWithCalendar else { return }
+                guard let synced = await service.syncWorkLogEvent(entry, in: note.id) else {
+                    syncFailed = true
+                    continue
+                }
+                guard synced != entry,
+                      var current = TemplateCoder.decode(WorkLogTemplateData.self, from: note.templateData),
+                      let index = current.majorEvents.firstIndex(of: entry) else { continue }
+                current.majorEvents[index] = synced
+                note.templateData = TemplateCoder.encode(current)
+                try? context.save()
+            }
+        }
+        if syncFailed, !Task.isCancelled, syncWorkLogEventsWithCalendar {
+            showWorkLogCalendarError = true
+        }
     }
 
     private func syncExistingTasks() async {

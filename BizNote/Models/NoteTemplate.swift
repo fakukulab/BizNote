@@ -3,15 +3,30 @@ import Foundation
 struct WorkLogTemplateData: Codable, Equatable {
     var date: Date = Date()
     var workItems: [WorkItem] = []
+    var majorEvents: [MajorEvent] = []
     var achievements: String = ""
     var issues: String = ""
     var nextTodos: String = ""
+
+    struct MajorEvent: Codable, Identifiable, Equatable {
+        var id = UUID()
+        var title = ""
+        var startDate: Date? = nil
+        var endDate: Date? = nil
+        var calendarEventIdentifier: String? = nil
+        var lastSyncedStartDate: Date? = nil
+    }
+
+    var orderedWorkItems: [WorkItem] {
+        workItems.sorted { $0.status.sortIndex < $1.status.sortIndex }
+    }
 
     struct WorkItem: Codable, Identifiable, Equatable {
         var id: UUID = UUID()
         var task: String = ""
         var status: TaskStatus = .inProgress
         var reminderIdentifier: String? = nil
+        var lastSyncedAchievementText: String? = nil
 
         enum TaskStatus: String, Codable, CaseIterable, Identifiable {
             case todo = "todo"
@@ -19,6 +34,14 @@ struct WorkLogTemplateData: Codable, Equatable {
             case done = "done"
 
             var id: String { rawValue }
+
+            var sortIndex: Int {
+                switch self {
+                case .todo: 0
+                case .inProgress: 1
+                case .done: 2
+                }
+            }
 
             var localizedName: String {
                 switch self {
@@ -32,14 +55,46 @@ struct WorkLogTemplateData: Codable, Equatable {
 
     init() {}
 
+    mutating func syncAchievementsFromCompletedItems(previousItems: [WorkItem]) {
+        let previousByID = Dictionary(previousItems.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        var lines = achievements.isEmpty ? [] : achievements.components(separatedBy: "\n")
+
+        for index in workItems.indices {
+            let item = workItems[index]
+            guard item.status == .done else { continue }
+            let task = item.task.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !task.isEmpty else { continue }
+            let previous = previousByID[item.id]
+            let previousTask = previous?.task.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard previous?.status != .done || previousTask != task else { continue }
+
+            if let lastSynced = item.lastSyncedAchievementText,
+               let lineIndex = lines.firstIndex(of: lastSynced),
+               lines.lastIndex(of: lastSynced) == lineIndex {
+                lines[lineIndex] = task
+            } else if !lines.contains(task) {
+                lines.append(task)
+            } else {
+                continue
+            }
+            workItems[index].lastSyncedAchievementText = task
+        }
+
+        let updated = lines.joined(separator: "\n")
+        if achievements != updated {
+            achievements = updated
+        }
+    }
+
     enum CodingKeys: String, CodingKey {
-        case date, workItems, achievements, issues, nextTodos
+        case date, workItems, majorEvents, achievements, issues, nextTodos
     }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         date         = (try? c.decode(Date.self, forKey: .date)) ?? Date()
         workItems    = (try? c.decode([WorkItem].self, forKey: .workItems)) ?? []
+        majorEvents  = (try? c.decode([MajorEvent].self, forKey: .majorEvents)) ?? []
         achievements = (try? c.decode(String.self, forKey: .achievements)) ?? ""
         issues       = (try? c.decode(String.self, forKey: .issues)) ?? ""
         nextTodos    = (try? c.decode(String.self, forKey: .nextTodos)) ?? ""

@@ -68,9 +68,9 @@ struct NoteDetailView: View {
                         get: { note.content },
                         set: { note.content = $0; touch() }
                     ),
-                    rtfData: memoRTFBinding
+                    rtfData: memoRTFBinding,
+                    expandsToFit: true
                 )
-                .frame(minHeight: editorHeight(for: note.content, minimumLines: 5) + 44)
             }
             .disabled(!isEditing)
 
@@ -162,10 +162,6 @@ struct NoteDetailView: View {
         .onTransitionComplete { isReadyForSheets = true }
     }
 
-    private func editorHeight(for text: String, minimumLines: Int) -> CGFloat {
-        let lineCount = max(minimumLines, text.split(separator: "\n", omittingEmptySubsequences: false).count)
-        return CGFloat(lineCount) * 22 + 24
-    }
 
     @ViewBuilder
     private func categoryTemplateSection() -> some View {

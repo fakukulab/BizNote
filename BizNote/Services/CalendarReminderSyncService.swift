@@ -4,6 +4,7 @@ import Foundation
 @MainActor
 final class CalendarReminderSyncService {
     static let shared = CalendarReminderSyncService()
+    nonisolated static let workLogCalendarSyncKey = "integration.syncWorkLogEventsWithCalendar"
 
     struct Destination: Identifiable, Equatable {
         let id: String
@@ -62,6 +63,82 @@ final class CalendarReminderSyncService {
         } catch {
             eventStore.reset()
         }
+    }
+
+    func authorizeWorkLogCalendarSync() async -> Bool {
+        guard defaults.bool(forKey: Self.workLogCalendarSyncKey) else { return false }
+        return await hasEventAccess(requestIfNeeded: true)
+    }
+
+    func syncWorkLogEvent(
+        _ entry: WorkLogTemplateData.MajorEvent,
+        in noteID: UUID
+    ) async -> WorkLogTemplateData.MajorEvent? {
+        guard defaults.bool(forKey: Self.workLogCalendarSyncKey),
+              let start = entry.startDate, let end = entry.endDate, start < end,
+              await hasEventAccess(requestIfNeeded: true),
+              defaults.bool(forKey: Self.workLogCalendarSyncKey) else { return nil }
+
+        let url = workLogEventURL(entry.id, noteID: noteID)
+        let event = findWorkLogEvent(entry, url: url) ?? EKEvent(eventStore: eventStore)
+        if event.calendar == nil {
+            let selected = defaults.string(forKey: calendarIdentifierKey)
+                .flatMap { eventStore.calendar(withIdentifier: $0) }
+            guard let calendar = selected?.allowsContentModifications == true
+                    ? selected : eventStore.defaultCalendarForNewEvents,
+                  calendar.allowsContentModifications else { return nil }
+            event.calendar = calendar
+        }
+        event.title = entry.title
+        event.startDate = start
+        event.endDate = end
+        event.isAllDay = false
+        event.url = url
+
+        do {
+            try eventStore.save(event, span: .thisEvent, commit: true)
+            var synced = entry
+            synced.calendarEventIdentifier = event.eventIdentifier
+            synced.lastSyncedStartDate = start
+            return synced
+        } catch {
+            return nil
+        }
+    }
+
+    func removeWorkLogEvent(_ entry: WorkLogTemplateData.MajorEvent, in noteID: UUID) async -> Bool {
+        guard defaults.bool(forKey: Self.workLogCalendarSyncKey),
+              entry.calendarEventIdentifier != nil || entry.lastSyncedStartDate != nil else { return true }
+        guard await hasEventAccess(requestIfNeeded: false) else { return false }
+        guard defaults.bool(forKey: Self.workLogCalendarSyncKey) else { return true }
+        let url = workLogEventURL(entry.id, noteID: noteID)
+        guard let event = findWorkLogEvent(entry, url: url) else { return true }
+        do {
+            try eventStore.remove(event, span: .thisEvent, commit: true)
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    private func workLogEventURL(_ entryID: UUID, noteID: UUID) -> URL {
+        URL(string: "biznote://work-log/\(noteID.uuidString)/\(entryID.uuidString)")!
+    }
+
+    private func findWorkLogEvent(_ entry: WorkLogTemplateData.MajorEvent, url: URL) -> EKEvent? {
+        if let identifier = entry.calendarEventIdentifier,
+           let event = eventStore.event(withIdentifier: identifier), event.url == url {
+            return event
+        }
+        for start in [entry.lastSyncedStartDate, entry.startDate].compactMap({ $0 }) {
+            let day = Calendar.current.startOfDay(for: start)
+            guard let nextDay = Calendar.current.date(byAdding: .day, value: 1, to: day) else { continue }
+            let predicate = eventStore.predicateForEvents(withStart: day, end: nextDay, calendars: nil)
+            if let event = eventStore.events(matching: predicate).first(where: { $0.url == url }) {
+                return event
+            }
+        }
+        return nil
     }
 
     func syncReminder(

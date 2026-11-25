@@ -4,6 +4,7 @@ import UIKit
 struct RichTextEditor: UIViewRepresentable {
     @Binding var text: String
     @Binding var rtfData: String
+    var expandsToFit = false
 
     func makeUIView(context: Context) -> EditorContainerView {
         let textView = UITextView()
@@ -11,6 +12,7 @@ struct RichTextEditor: UIViewRepresentable {
         textView.font = .preferredFont(forTextStyle: .body)
         textView.adjustsFontForContentSizeCategory = true
         textView.backgroundColor = .clear
+        textView.isScrollEnabled = !expandsToFit
         textView.allowsEditingTextAttributes = true
         textView.textContainerInset = UIEdgeInsets(top: 10, left: 0, bottom: 10, right: 0)
         context.coordinator.textView = textView
@@ -26,6 +28,14 @@ struct RichTextEditor: UIViewRepresentable {
         if textView.text != text, !textView.isFirstResponder {
             textView.attributedText = attributedText()
         }
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: EditorContainerView, context: Context) -> CGSize? {
+        guard expandsToFit, let width = proposal.width else { return nil }
+        let editor = uiView.textView
+        let fitting = editor.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude))
+        let minimum = (editor.font ?? UIFont.preferredFont(forTextStyle: .body)).lineHeight * 5 + 20
+        return CGSize(width: width, height: 44 + ceil(max(minimum, fitting.height)))
     }
 
     func makeCoordinator() -> Coordinator {
@@ -286,6 +296,10 @@ struct RichTextEditor: UIViewRepresentable {
                 parent.rtfData = data.base64EncodedString()
             }
             isUpdatingFromView = false
+            if parent.expandsToFit {
+                textView.invalidateIntrinsicContentSize()
+                textView.superview?.invalidateIntrinsicContentSize()
+            }
         }
     }
 }

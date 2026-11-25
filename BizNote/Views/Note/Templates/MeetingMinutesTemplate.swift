@@ -176,7 +176,8 @@ struct MeetingMinutesTemplateSection: View {
                             get: { agendaItem(at: i) },
                             set: { updateAgendaItem(at: i, text: $0) }
                         ),
-                        placeholder: String(localized: "template.meeting.agenda")
+                        placeholder: String(localized: "template.meeting.agenda"),
+                        verticalPadding: 4
                     )
                 }
                 .onDelete { deleteAgendaItems(at: $0) }
@@ -186,6 +187,8 @@ struct MeetingMinutesTemplateSection: View {
 
                 HStack {
                     TextField(String(localized: "template.meeting.agenda"), text: $agendaInput)
+                        .submitLabel(.done)
+                        .onSubmit(addAgenda)
                     Button {
                         addAgenda()
                     } label: {
@@ -616,6 +619,7 @@ private struct MeetingTextRowReference: Identifiable {
 private struct EditableMeetingTextRow: View {
     @Binding var text: String
     let placeholder: String
+    var verticalPadding: CGFloat = 2
 
     var body: some View {
         HStack(alignment: .top, spacing: 8) {
@@ -633,7 +637,7 @@ private struct EditableMeetingTextRow: View {
                 .padding(.top, 10)
                 .accessibilityHidden(true)
         }
-        .padding(.vertical, 2)
+        .padding(.vertical, verticalPadding)
         .contentShape(Rectangle())
     }
 }

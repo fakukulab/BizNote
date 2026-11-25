@@ -2,55 +2,38 @@ import SwiftUI
 import SwiftData
 
 enum NoteListSortOrder: String, CaseIterable, Identifiable {
-    case noteType
-    case newest
-    case oldest
+    case title
+    case recentlyCreated
+    case recentlyModified
 
     var id: String { rawValue }
 
     var localizedName: String {
         switch self {
-        case .noteType:
-            return String(localized: "noteList.sort.noteType", defaultValue: "Type")
-        case .newest:
-            return String(localized: "noteList.sort.newest", defaultValue: "Newest")
-        case .oldest:
-            return String(localized: "noteList.sort.oldest", defaultValue: "Oldest")
+        case .title: String(localized: "noteList.sort.title", defaultValue: "Title")
+        case .recentlyCreated: String(localized: "noteList.sort.recentlyCreated", defaultValue: "Recently Created")
+        case .recentlyModified: String(localized: "noteList.sort.recentlyModified", defaultValue: "Recently Modified")
         }
     }
 
     var systemIconName: String {
         switch self {
-        case .noteType:
-            return "folder"
-        case .newest:
-            return "arrow.down"
-        case .oldest:
-            return "arrow.up"
+        case .title: "textformat"
+        case .recentlyCreated: "calendar.badge.plus"
+        case .recentlyModified: "clock"
         }
-    }
-}
-
-extension NoteListSortOrder {
-    static func availableOrders(in smartFolder: SmartFolder?) -> [NoteListSortOrder] {
-        smartFolder == nil ? [.newest, .oldest] : [.noteType, .newest, .oldest]
     }
 }
 
 extension Array where Element == Note {
     func sorted(by order: NoteListSortOrder) -> [Note] {
         switch order {
-        case .noteType:
-            return sorted {
-                if $0.categoryName == $1.categoryName {
-                    return $0.listDate > $1.listDate
-                }
-                return $0.categoryName.localizedStandardCompare($1.categoryName) == .orderedAscending
-            }
-        case .newest:
-            return sorted { $0.listDate > $1.listDate }
-        case .oldest:
-            return sorted { $0.listDate < $1.listDate }
+        case .title:
+            return sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+        case .recentlyCreated:
+            return sorted { $0.createdAt > $1.createdAt }
+        case .recentlyModified:
+            return sorted { $0.updatedAt > $1.updatedAt }
         }
     }
 }
@@ -149,7 +132,7 @@ struct NoteListView: View {
     @State private var searchText: String = ""
     @State private var showFavoritesOnly: Bool = false
     @State private var showExporter: Bool = false
-    @State private var sortOrder: NoteListSortOrder = .newest
+    @AppStorage("noteList.sortOrder") private var sortOrder: NoteListSortOrder = .recentlyModified
     @State private var isSelecting: Bool = false
     @State private var selectedNoteIDs: Set<PersistentIdentifier> = []
     @State private var editMode: EditMode = .inactive
@@ -171,9 +154,6 @@ struct NoteListView: View {
         .sorted(by: sortOrder)
     }
 
-    private var availableSortOrders: [NoteListSortOrder] {
-        NoteListSortOrder.availableOrders(in: smartFolder)
-    }
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -234,9 +214,6 @@ struct NoteListView: View {
                 NavigationStack {
                     ExportView()
                 }
-            }
-            .onChange(of: smartFolder) { _, _ in
-                normalizeSortOrder()
             }
         }
     }
@@ -383,11 +360,10 @@ struct NoteListView: View {
 
     private var sortMenu: some View {
         Menu {
-            ForEach(availableSortOrders) { order in
-                Button {
-                    sortOrder = order
-                } label: {
+            Picker(String(localized: "noteList.sortOptions"), selection: $sortOrder) {
+                ForEach(NoteListSortOrder.allCases) { order in
                     Label(order.localizedName, systemImage: order.systemIconName)
+                        .tag(order)
                 }
             }
         } label: {
@@ -396,9 +372,4 @@ struct NoteListView: View {
         .accessibilityLabel(String(localized: "noteList.sortOptions"))
     }
 
-    private func normalizeSortOrder() {
-        if !availableSortOrders.contains(sortOrder) {
-            sortOrder = .newest
-        }
-    }
 }

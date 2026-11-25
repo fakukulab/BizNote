@@ -1,11 +1,23 @@
 import SwiftUI
 import SwiftData
+import UIKit
 
 struct WorkLogTemplateSection: View {
     @Bindable var note: Note
     var onChange: () -> Void
 
+    @AppStorage(CalendarReminderSyncService.workLogCalendarSyncKey) private var syncWorkLogEventsWithCalendar = false
+
     @State private var data: WorkLogTemplateData
+    @State private var eventDraft: WorkLogTemplateData.MajorEvent?
+    @State private var pendingEventDraft: WorkLogTemplateData.MajorEvent?
+    @State private var isSyncingEvent = false
+    @State private var showCalendarError = false
+    @State private var eventSaveFailed = false
+    @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.isReadyForSheetPresentation) private var isReadyForSheetPresentation
+    @FocusState private var focusedTaskID: UUID?
+    @State private var editingWorkItemOrder: [UUID]?
 
     @Query(
         filter: #Predicate<Note> { $0.categoryRaw == "meeting_minutes" },
@@ -13,6 +25,11 @@ struct WorkLogTemplateSection: View {
         order: .reverse
     )
     private var meetings: [Note]
+
+    private var displayedWorkItems: [WorkLogTemplateData.WorkItem] {
+        guard let editingWorkItemOrder else { return data.orderedWorkItems }
+        return editingWorkItemOrder.compactMap { id in data.workItems.first { $0.id == id } }
+    }
 
     private var sameDayMeetings: [Note] {
         meetings
@@ -43,6 +60,8 @@ struct WorkLogTemplateSection: View {
                 .labelsHidden()
             }
 
+            majorEventsSection
+
             if !sameDayMeetings.isEmpty {
                 Section(String(localized: "template.workLog.sameDayMeetings")) {
                     ForEach(sameDayMeetings) { m in
@@ -55,23 +74,30 @@ struct WorkLogTemplateSection: View {
             }
 
             Section(String(localized: "template.workLog.items")) {
-                ForEach($data.workItems) { $item in
+                ForEach(displayedWorkItems) { item in
                     VStack(alignment: .leading, spacing: 16) {
-                        Picker(String(localized: "task.status.todo"), selection: $item.status) {
-                            ForEach(WorkLogTemplateData.WorkItem.TaskStatus.allCases) { s in
-                                Text(s.localizedName).tag(s)
-                            }
-                        }
-                        .pickerStyle(.segmented)
+                        WorkLogStatusPicker(status: workItemBinding(item, \.status))
 
-                        TextField(String(localized: "template.workLog.itemPlaceholder"), text: $item.task)
+                        TextField(String(localized: "template.workLog.itemPlaceholder"),
+                                  text: workItemBinding(item, \.task))
+                            .focused($focusedTaskID, equals: item.id)
+                            .submitLabel(.done)
+                            .onSubmit { focusedTaskID = nil }
                     }
-                    .padding(.vertical, 10)
+                    .padding(.vertical, 8)
                 }
-                .onDelete { data.workItems.remove(atOffsets: $0) }
+                .onDelete { offsets in
+                    let items = displayedWorkItems
+                    let removed = Set(offsets.compactMap { items.indices.contains($0) ? items[$0].id : nil })
+                    data.workItems.removeAll { removed.contains($0.id) }
+                }
 
                 Button {
-                    data.workItems.append(.init())
+                    var item = WorkLogTemplateData.WorkItem()
+                    item.status = .todo
+                    editingWorkItemOrder = displayedWorkItems.map(\.id) + [item.id]
+                    data.workItems.append(item)
+                    focusedTaskID = item.id
                 } label: {
                     Label(String(localized: "action.add"), systemImage: "plus.circle.fill")
                 }
@@ -79,18 +105,15 @@ struct WorkLogTemplateSection: View {
             }
 
             Section(String(localized: "template.workLog.achievements")) {
-                TextEditor(text: $data.achievements)
-                    .frame(minHeight: editorHeight(for: data.achievements))
+                WorkLogBulletEditor(text: $data.achievements, label: String(localized: "template.workLog.achievements"))
             }
 
             Section(String(localized: "template.workLog.issues")) {
-                TextEditor(text: $data.issues)
-                    .frame(minHeight: editorHeight(for: data.issues))
+                WorkLogBulletEditor(text: $data.issues, label: String(localized: "template.workLog.issues"))
             }
 
             Section {
-                TextEditor(text: $data.nextTodos)
-                    .frame(minHeight: editorHeight(for: data.nextTodos))
+                WorkLogBulletEditor(text: $data.nextTodos, label: String(localized: "template.workLog.nextTodos"))
             } header: {
                 Text(String(localized: "template.workLog.nextTodos"))
             } footer: {
@@ -98,32 +121,148 @@ struct WorkLogTemplateSection: View {
                     .font(.caption)
             }
         }
-        .onChange(of: data.workItems) { _, _ in
-            syncAchievementsFromDoneItems()
+        .onAppear {
+            data.syncAchievementsFromCompletedItems(
+                previousItems: data.workItems.filter { $0.lastSyncedAchievementText != nil }
+            )
         }
-        .onChange(of: data) { _, _ in save() }
+        .onChange(of: isEnabled) { _, enabled in
+            if !enabled {
+                focusedTaskID = nil
+                editingWorkItemOrder = nil
+            }
+        }
+        .onChange(of: focusedTaskID) { _, focused in
+            if focused == nil {
+                editingWorkItemOrder = nil
+            } else if editingWorkItemOrder == nil {
+                editingWorkItemOrder = data.orderedWorkItems.map(\.id)
+            }
+        }
+        .onChange(of: data.workItems) { previousItems, _ in
+            data.syncAchievementsFromCompletedItems(previousItems: previousItems)
+        }
+        .onChange(of: data) { previous, current in
+            note.templateData = TemplateCoder.encode(data)
+            onChange()
+            if previous.workItems != current.workItems || previous.date != current.date {
+                syncReminders()
+            }
+        }
+        .onChange(of: isReadyForSheetPresentation) { _, ready in
+            guard ready, let pendingEventDraft else { return }
+            self.pendingEventDraft = nil
+            eventDraft = pendingEventDraft
+        }
     }
 
-    private func save() {
-        note.templateData = TemplateCoder.encode(data)
-        onChange()
-        syncReminders()
+    private var majorEventsSection: some View {
+        Section(String(localized: "workLog.majorEvents", defaultValue: "Key Events")) {
+            ForEach(data.majorEvents) { entry in
+                Button {
+                    openEvent(entry)
+                } label: {
+                    Label {
+                        if let start = entry.startDate, let end = entry.endDate {
+                            Text(start..<end, format: .interval.day().month().year().hour().minute())
+                        } else {
+                            Text(data.date, format: .dateTime.year().month().day())
+                        }
+                    } icon: {
+                        Image(systemName: "calendar")
+                    }
+                }
+                .disabled(isSyncingEvent)
+                .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                    Button(role: .destructive) {
+                        removeEvent(entry)
+                    } label: {
+                        Label(String(localized: "action.delete"), systemImage: "trash")
+                    }
+                }
+            }
+
+            Button {
+                let calendar = Calendar.current
+                let start = calendar.date(bySettingHour: 9, minute: 0, second: 0, of: data.date) ?? data.date
+                openEvent(.init(startDate: start, endDate: start.addingTimeInterval(3600)))
+            } label: {
+                Label(String(localized: "workLog.schedule", defaultValue: "Event"), systemImage: "plus")
+            }
+            .disabled(isSyncingEvent)
+            .sheet(item: $eventDraft, onDismiss: {
+                showCalendarError = eventSaveFailed
+                eventSaveFailed = false
+            }) { entry in
+                WorkLogEventEditor(entry: entry, fallbackDate: data.date, isSaving: isSyncingEvent) { draft in
+                    saveEvent(draft)
+                }
+                .interactiveDismissDisabled(isSyncingEvent)
+            }
+            .alert(String(localized: "workLog.calendarError", defaultValue: "Calendar sync failed"),
+                   isPresented: $showCalendarError) {
+                Button(String(localized: "action.ok", defaultValue: "OK"), role: .cancel) {}
+            } message: {
+                Text(String(localized: "workLog.calendarError.hint",
+                            defaultValue: "Check Calendar access in Settings and try again. Your work log is saved."))
+            }
+        }
     }
 
-    private func editorHeight(for text: String, minimumLines: Int = 2) -> CGFloat {
-        let lineCount = max(minimumLines, text.split(separator: "\n", omittingEmptySubsequences: false).count)
-        return CGFloat(lineCount) * 22 + 24
+    private func openEvent(_ entry: WorkLogTemplateData.MajorEvent) {
+        if isReadyForSheetPresentation {
+            eventDraft = entry
+        } else {
+            pendingEventDraft = entry
+        }
     }
 
-    private func syncAchievementsFromDoneItems() {
-        let completedTasks = data.workItems
-            .filter { $0.status == .done }
-            .map { $0.task.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty }
+    private func saveEvent(_ draft: WorkLogTemplateData.MajorEvent) {
+        guard !isSyncingEvent else { return }
+        isSyncingEvent = true
+        let noteID = note.id
+        let shouldSync = syncWorkLogEventsWithCalendar
+        Task {
+            let synced = shouldSync
+                ? await CalendarReminderSyncService.shared.syncWorkLogEvent(draft, in: noteID)
+                : nil
+            if let index = data.majorEvents.firstIndex(where: { $0.id == draft.id }) {
+                data.majorEvents[index] = synced ?? draft
+            } else {
+                data.majorEvents.append(synced ?? draft)
+            }
+            note.templateData = TemplateCoder.encode(data)
+            onChange()
+            isSyncingEvent = false
+            eventSaveFailed = shouldSync && syncWorkLogEventsWithCalendar && synced == nil
+            eventDraft = nil
+        }
+    }
 
-        let achievements = completedTasks.joined(separator: "\n")
-        guard data.achievements != achievements else { return }
-        data.achievements = achievements
+    private func removeEvent(_ entry: WorkLogTemplateData.MajorEvent) {
+        guard !isSyncingEvent else { return }
+        isSyncingEvent = true
+        let noteID = note.id
+        Task {
+            if await CalendarReminderSyncService.shared.removeWorkLogEvent(entry, in: noteID) {
+                data.majorEvents.removeAll { $0.id == entry.id }
+            } else {
+                showCalendarError = true
+            }
+            isSyncingEvent = false
+        }
+    }
+
+    private func workItemBinding<Value>(
+        _ item: WorkLogTemplateData.WorkItem,
+        _ keyPath: WritableKeyPath<WorkLogTemplateData.WorkItem, Value>
+    ) -> Binding<Value> {
+        Binding {
+            (data.workItems.first { $0.id == item.id } ?? item)[keyPath: keyPath]
+        } set: { value in
+            guard let index = data.workItems.firstIndex(where: { $0.id == item.id }) else { return }
+            data.workItems[index][keyPath: keyPath] = value
+        }
     }
 
     private func syncReminders() {
@@ -152,4 +291,244 @@ struct WorkLogTemplateSection: View {
         note.title = "\(formatter.string(from: date)) \(NoteCategory.workLog.localizedName)"
     }
 
+}
+
+private struct WorkLogStatusPicker: UIViewRepresentable {
+    typealias Status = WorkLogTemplateData.WorkItem.TaskStatus
+
+    @Binding var status: Status
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeCoordinator() -> Coordinator { Coordinator(status: $status) }
+
+    func makeUIView(context: Context) -> UISegmentedControl {
+        let control = UISegmentedControl(items: Status.allCases.map(\.localizedName))
+        control.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        control.accessibilityLabel = String(localized: "workLog.taskStatus", defaultValue: "Task status")
+        control.addTarget(context.coordinator, action: #selector(Coordinator.selectStatus(_:)), for: .valueChanged)
+        return control
+    }
+
+    func updateUIView(_ control: UISegmentedControl, context: Context) {
+        context.coordinator.status = $status
+        control.isEnabled = isEnabled
+        control.selectedSegmentIndex = Status.allCases.firstIndex(of: status) ?? UISegmentedControl.noSegment
+        let color: UIColor
+        switch status {
+        case .todo: color = .systemPurple
+        case .inProgress: color = .systemBlue
+        case .done: color = .systemGreen
+        }
+        control.setTitleTextAttributes([.foregroundColor: color], for: .selected)
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: UISegmentedControl, context: Context) -> CGSize? {
+        guard let width = proposal.width else { return nil }
+        return CGSize(width: width, height: uiView.intrinsicContentSize.height)
+    }
+
+    final class Coordinator: NSObject {
+        var status: Binding<Status>
+
+        init(status: Binding<Status>) {
+            self.status = status
+        }
+
+        @objc func selectStatus(_ control: UISegmentedControl) {
+            let index = control.selectedSegmentIndex
+            guard Status.allCases.indices.contains(index) else { return }
+            status.wrappedValue = Status.allCases[index]
+        }
+    }
+}
+
+private struct WorkLogEventEditor: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var draft: WorkLogTemplateData.MajorEvent
+    @State private var start: Date
+    @State private var end: Date
+    var isSaving: Bool
+    var onSave: (WorkLogTemplateData.MajorEvent) -> Void
+
+    init(entry: WorkLogTemplateData.MajorEvent, fallbackDate: Date, isSaving: Bool,
+         onSave: @escaping (WorkLogTemplateData.MajorEvent) -> Void) {
+        let start = entry.startDate ?? fallbackDate
+        _draft = State(initialValue: entry)
+        _start = State(initialValue: start)
+        _end = State(initialValue: entry.endDate ?? start.addingTimeInterval(3600))
+        self.isSaving = isSaving
+        self.onSave = onSave
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                TextField(String(localized: "workLog.eventTitle", defaultValue: "Event title"), text: $draft.title)
+                DatePicker(String(localized: "workLog.eventStart", defaultValue: "Starts"), selection: $start)
+                    .onChange(of: start) { previous, current in
+                        end = current.addingTimeInterval(max(60, end.timeIntervalSince(previous)))
+                    }
+                DatePicker(String(localized: "workLog.eventEnd", defaultValue: "Ends"), selection: $end, in: start...)
+            }
+            .disabled(isSaving)
+            .navigationTitle(String(localized: "workLog.majorEvent", defaultValue: "Key Event"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(String(localized: "action.cancel")) { dismiss() }
+                        .disabled(isSaving)
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(String(localized: "action.save")) {
+                        draft.title = draft.title.trimmingCharacters(in: .whitespacesAndNewlines)
+                        draft.startDate = start
+                        draft.endDate = end
+                        onSave(draft)
+                    }
+                    .disabled(isSaving || end <= start || draft.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+            }
+        }
+    }
+}
+
+private struct WorkLogBulletEditor: View {
+    @Binding var text: String
+    let label: String
+    @Environment(\.isEnabled) private var isEnabled
+
+    var body: some View {
+        if isEnabled {
+            WorkLogBulletTextView(text: $text, label: label)
+        } else {
+            let lines = text.replacingOccurrences(of: "\r\n", with: "\n")
+                .components(separatedBy: .newlines).filter { !$0.isEmpty }
+            VStack(alignment: .leading, spacing: 4) {
+                ForEach(lines.indices, id: \.self) { index in
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Text("•").accessibilityHidden(true)
+                        Text(lines[index])
+                            .lineSpacing(4)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+        }
+    }
+}
+
+private struct WorkLogBulletTextView: UIViewRepresentable {
+    @Binding var text: String
+    let label: String
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(text: $text)
+    }
+
+    func makeUIView(context: Context) -> UITextView {
+        let editor = UITextView()
+        editor.delegate = context.coordinator
+        editor.backgroundColor = .clear
+        editor.isScrollEnabled = false
+        editor.adjustsFontForContentSizeCategory = true
+        editor.textContainer.lineFragmentPadding = 0
+        editor.textContainerInset = UIEdgeInsets(top: 4, left: 0, bottom: 4, right: 0)
+        editor.accessibilityLabel = label
+        return editor
+    }
+
+    func updateUIView(_ editor: UITextView, context: Context) {
+        context.coordinator.text = $text
+        guard context.coordinator.loadedText != text || context.coordinator.dynamicTypeSize != dynamicTypeSize else { return }
+        context.coordinator.loadedText = text
+        context.coordinator.dynamicTypeSize = dynamicTypeSize
+
+        let style = NSMutableParagraphStyle()
+        style.lineSpacing = 4
+        style.paragraphSpacing = 4
+        style.headIndent = 12
+        let attributes: [NSAttributedString.Key: Any] = [
+            .font: UIFont.preferredFont(forTextStyle: .body),
+            .foregroundColor: UIColor.label,
+            .paragraphStyle: style
+        ]
+        let selection = editor.selectedRange
+        editor.attributedText = NSAttributedString(
+            string: Coordinator.lines(in: text).map { Coordinator.bullet + $0 }.joined(separator: "\n"),
+            attributes: attributes
+        )
+        editor.typingAttributes = attributes
+        let length = editor.attributedText.length
+        let location = min(max(selection.location, 2), length)
+        editor.selectedRange = NSRange(location: location, length: min(selection.length, length - location))
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: UITextView, context: Context) -> CGSize? {
+        guard let width = proposal.width else { return nil }
+        let size = uiView.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude))
+        return CGSize(width: width, height: max(44, ceil(size.height)))
+    }
+
+    final class Coordinator: NSObject, UITextViewDelegate {
+        static let bullet = "• "
+        var text: Binding<String>
+        var loadedText: String?
+        var dynamicTypeSize: DynamicTypeSize?
+        private var isApplyingEdit = false
+
+        init(text: Binding<String>) {
+            self.text = text
+        }
+
+        static func lines(in text: String) -> [String] {
+            text.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: .newlines)
+        }
+
+        func textView(_ editor: UITextView, shouldChangeTextIn range: NSRange, replacementText replacement: String) -> Bool {
+            guard !isApplyingEdit, editor.markedTextRange == nil,
+                  editor.undoManager?.isUndoing != true, editor.undoManager?.isRedoing != true else { return true }
+
+            let display = (editor.text ?? "") as NSString
+            let markerLength = (Self.bullet as NSString).length
+            let start = display.lineRange(for: NSRange(location: range.location, length: 0)).location
+            let protectedEnd = display.substring(from: start).hasPrefix(Self.bullet) ? start + markerLength : start
+            let location = max(range.location, protectedEnd)
+            var edit = NSRange(location: location, length: max(0, NSMaxRange(range) - location))
+
+            if replacement.isEmpty, range.length == 1, start > 0,
+               range.location == protectedEnd - 1, editor.selectedRange.location == protectedEnd {
+                edit = NSRange(location: start - 1, length: markerLength + 1)
+            } else if range.length > 0, NSMaxRange(range) < display.length,
+                      display.substring(with: NSRange(location: NSMaxRange(range) - 1, length: 1)) == "\n",
+                      display.substring(from: NSMaxRange(range)).hasPrefix(Self.bullet) {
+                edit.length += markerLength
+            }
+
+            let formatted = Self.lines(in: replacement).joined(separator: "\n" + Self.bullet)
+            guard edit != range || formatted != replacement else { return true }
+            guard edit.length > 0 || !formatted.isEmpty,
+                  let lower = editor.position(from: editor.beginningOfDocument, offset: edit.location),
+                  let upper = editor.position(from: lower, offset: edit.length),
+                  let target = editor.textRange(from: lower, to: upper) else { return false }
+            isApplyingEdit = true
+            editor.replace(target, withText: formatted)
+            let caret = edit.location + (formatted as NSString).length
+            editor.selectedRange = NSRange(location: caret, length: 0)
+            isApplyingEdit = false
+            textViewDidChange(editor)
+            return false
+        }
+
+        func textViewDidChange(_ editor: UITextView) {
+            guard editor.markedTextRange == nil else { return }
+            let plain = Self.lines(in: editor.text ?? "").map {
+                $0.hasPrefix(Self.bullet) ? String($0.dropFirst(Self.bullet.count)) : $0
+            }.joined(separator: "\n")
+            loadedText = plain
+            if text.wrappedValue != plain { text.wrappedValue = plain }
+            editor.invalidateIntrinsicContentSize()
+        }
+    }
 }

@@ -53,7 +53,7 @@ struct NoteColumnListView: View {
     @State private var searchText: String = ""
     @State private var showFavoritesOnly: Bool = false
     @State private var showExporter: Bool = false
-    @State private var sortOrder: NoteListSortOrder = .newest
+    @AppStorage("noteList.sortOrder") private var sortOrder: NoteListSortOrder = .recentlyModified
     @State private var isSelecting: Bool = false
     @State private var selectedNoteIDs: Set<PersistentIdentifier> = []
     @State private var editMode: EditMode = .inactive
@@ -85,9 +85,6 @@ struct NoteColumnListView: View {
         category == .builtin(.workLog) && smartFolder == nil
     }
 
-    private var availableSortOrders: [NoteListSortOrder] {
-        NoteListSortOrder.availableOrders(in: smartFolder)
-    }
 
     var body: some View {
         noteList
@@ -151,12 +148,6 @@ struct NoteColumnListView: View {
             }
             .onChange(of: listMode) { _, _ in
                 clearSelectionIfNeeded()
-            }
-            .onChange(of: smartFolder) { _, _ in
-                normalizeSortOrder()
-            }
-            .onChange(of: category) { _, _ in
-                normalizeSortOrder()
             }
     }
 
@@ -338,11 +329,10 @@ struct NoteColumnListView: View {
 
     private var sortMenu: some View {
         Menu {
-            ForEach(availableSortOrders) { order in
-                Button {
-                    sortOrder = order
-                } label: {
+            Picker(String(localized: "noteList.sortOptions"), selection: $sortOrder) {
+                ForEach(NoteListSortOrder.allCases) { order in
                     Label(order.localizedName, systemImage: order.systemIconName)
+                        .tag(order)
                 }
             }
         } label: {
@@ -351,11 +341,6 @@ struct NoteColumnListView: View {
         .labelStyle(.iconOnly)
     }
 
-    private func normalizeSortOrder() {
-        if !availableSortOrders.contains(sortOrder) {
-            sortOrder = .newest
-        }
-    }
 }
 
 struct NoteRowView: View {
@@ -378,31 +363,18 @@ struct NoteRowView: View {
                             .foregroundStyle(.yellow)
                             .font(.caption)
                     }
-                    Spacer()
+                    Spacer(minLength: 4)
                     Text(note.listDate, style: .date)
                         .font(.caption2)
                         .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .layoutPriority(1)
                 }
 
-                if !note.content.isEmpty {
-                    Text(note.content)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(2)
-                }
-
-                if !note.tags.isEmpty {
-                    HStack(spacing: 4) {
-                        ForEach(note.tags.prefix(3), id: \.self) { tag in
-                            Text(tag)
-                                .font(.caption2)
-                                .padding(.horizontal, 6)
-                                .padding(.vertical, 2)
-                                .background(note.categoryAccentColor.opacity(0.15))
-                                .clipShape(Capsule())
-                        }
-                    }
-                }
+                Text(note.tags.isEmpty ? " " : note.tags.joined(separator: ", "))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1, reservesSpace: true)
             }
         }
         .padding(.vertical, 4)

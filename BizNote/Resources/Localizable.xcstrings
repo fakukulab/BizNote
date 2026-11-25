@@ -10,6 +10,9 @@
     "%lld" : {
 
     },
+    "•" : {
+
+    },
     "~" : {
 
     },
@@ -317,7 +320,7 @@
         "ko" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "확인"
+            "value" : "OK"
           }
         }
       }
@@ -5580,6 +5583,7 @@
       }
     },
     "noteList.sort.newest" : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -5596,6 +5600,7 @@
       }
     },
     "noteList.sort.noteType" : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -5612,6 +5617,7 @@
       }
     },
     "noteList.sort.oldest" : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -5623,6 +5629,54 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "오래된순"
+          }
+        }
+      }
+    },
+    "noteList.sort.recentlyCreated" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recently Created"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "최근 생성순"
+          }
+        }
+      }
+    },
+    "noteList.sort.recentlyModified" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recently Modified"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "최근 수정순"
+          }
+        }
+      }
+    },
+    "noteList.sort.title" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Title"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "제목순"
           }
         }
       }
@@ -6044,6 +6098,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "iCloud 동기화"
+          }
+        }
+      }
+    },
+    "settings.iCloud.syncWorkLogEventsWithCalendar" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sync key events with Calendar"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "주요 일정을 캘린더 앱과 동기화"
+          }
+        }
+      }
+    },
+    "settings.iCloud.syncWorkLogEventsWithCalendar.hint" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sync work log events with the selected calendar, or the default calendar if none is available."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "업무일지의 주요 일정을 선택한 캘린더에 동기화합니다. 사용할 수 있는 캘린더를 선택하지 않은 경우 기본 캘린더를 사용합니다."
           }
         }
       }
@@ -7265,6 +7351,150 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "같은 날 회의록"
+          }
+        }
+      }
+    },
+    "workLog.calendarError" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Calendar sync failed"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "캘린더 동기화 실패"
+          }
+        }
+      }
+    },
+    "workLog.calendarError.hint" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Check Calendar access in Settings and try again. Your work log is saved."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "설정에서 캘린더 접근 권한을 확인한 뒤 다시 시도해 주세요. 업무일지는 저장되어 있습니다."
+          }
+        }
+      }
+    },
+    "workLog.eventEnd" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ends"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "종료"
+          }
+        }
+      }
+    },
+    "workLog.eventStart" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Starts"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "시작"
+          }
+        }
+      }
+    },
+    "workLog.eventTitle" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Event title"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "행사 이름"
+          }
+        }
+      }
+    },
+    "workLog.majorEvent" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Key Event"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "주요 일정"
+          }
+        }
+      }
+    },
+    "workLog.majorEvents" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Key Events"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "주요 일정"
+          }
+        }
+      }
+    },
+    "workLog.schedule" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Event"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "일정"
+          }
+        }
+      }
+    },
+    "workLog.taskStatus" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Task status"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "업무 상태"
           }
         }
       }
