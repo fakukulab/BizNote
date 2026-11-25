@@ -24,12 +24,22 @@ targets:
     resources:
       - path: BizNote/Resources
       - path: PrivacyInfo.xcprivacy
+    entitlements:
+      path: BizNote/BizNote.entitlements
+      properties:
+        aps-environment: development
+        com.apple.developer.icloud-container-identifiers:
+          - iCloud.com.fakuku.biznote
+        com.apple.developer.icloud-services:
+          - CloudKit
     info:
       path: BizNote/Info.plist
       properties:
         CFBundleDisplayName: BizNote
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        UIBackgroundModes:
+          - remote-notification
         UILaunchScreen:
           UIColorName: ""
         UISupportedInterfaceOrientations:

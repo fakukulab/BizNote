@@ -294,7 +294,7 @@ final class ExcelExportService {
         drawRecordPage(
             title: card.name.isEmpty ? String(localized: "businessCard.name") : card.name,
             subtitle: [card.company, card.jobTitle].filter { !$0.isEmpty }.joined(separator: " · "),
-            imagePath: card.imagePath,
+            image: card.cardImage,
             fields: fields,
             pageBounds: pageBounds,
             margin: margin,
@@ -324,10 +324,13 @@ final class ExcelExportService {
             (String(localized: "export.header.registeredAt", defaultValue: "등록일시"), DateFormatter.exportTimestamp.string(from: visitor.createdAt))
         ]
 
+        let image = visitor.cardImagePath.isEmpty ? nil : UIImage(contentsOfFile:
+            FileManager.cardImagesDirectory().appendingPathComponent(visitor.cardImagePath).path
+        )
         drawRecordPage(
             title: visitor.name.isEmpty ? String(localized: "note.untitled") : visitor.name,
             subtitle: [visitor.company, visitor.jobTitle].filter { !$0.isEmpty }.joined(separator: " · "),
-            imagePath: visitor.cardImagePath,
+            image: image,
             fields: fields,
             pageBounds: pageBounds,
             margin: margin,
@@ -342,7 +345,7 @@ final class ExcelExportService {
     private func drawRecordPage(
         title: String,
         subtitle: String,
-        imagePath: String,
+        image: UIImage?,
         fields: [(label: String, value: String)],
         pageBounds: CGRect,
         margin: CGFloat,
@@ -371,20 +374,17 @@ final class ExcelExportService {
         }
         y += 8
 
-        if !imagePath.isEmpty {
-            let imageURL = FileManager.cardImagesDirectory().appendingPathComponent(imagePath)
-            if let image = UIImage(contentsOfFile: imageURL.path), image.size.width > 0, image.size.height > 0 {
-                let maxImageHeight: CGFloat = 220
-                let aspectRatio = image.size.width / image.size.height
-                var drawWidth = contentWidth
-                var drawHeight = drawWidth / aspectRatio
-                if drawHeight > maxImageHeight {
-                    drawHeight = maxImageHeight
-                    drawWidth = drawHeight * aspectRatio
-                }
-                image.draw(in: CGRect(x: margin, y: y, width: drawWidth, height: drawHeight))
-                y += drawHeight + 16
+        if let image, image.size.width > 0, image.size.height > 0 {
+            let maxImageHeight: CGFloat = 220
+            let aspectRatio = image.size.width / image.size.height
+            var drawWidth = contentWidth
+            var drawHeight = drawWidth / aspectRatio
+            if drawHeight > maxImageHeight {
+                drawHeight = maxImageHeight
+                drawWidth = drawHeight * aspectRatio
             }
+            image.draw(in: CGRect(x: margin, y: y, width: drawWidth, height: drawHeight))
+            y += drawHeight + 16
         }
 
         let dividerPath = UIBezierPath()

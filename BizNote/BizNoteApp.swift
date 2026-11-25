@@ -1,10 +1,12 @@
 import SwiftUI
 import SwiftData
+import OSLog
 
 @main
 struct BizNoteApp: App {
     static let cloudKitContainerIdentifier = "iCloud.com.fakuku.biznote"
 
+    @Environment(\.scenePhase) private var scenePhase
     let container: ModelContainer
     @AppStorage("appLanguage") private var appLanguage: String = "system"
 
@@ -37,6 +39,17 @@ struct BizNoteApp: App {
     var body: some Scene {
         WindowGroup {
             ContentView()
+                .task(id: scenePhase) {
+                    guard scenePhase == .active else { return }
+                    let imageContainer = container
+                    await Task.detached(priority: .utility) {
+                        do {
+                            try BusinessCard.backfillImageData(in: imageContainer)
+                        } catch {
+                            Logger().error("Business card image backfill failed: \(error.localizedDescription, privacy: .private)")
+                        }
+                    }.value
+                }
                 .environment(\.locale, effectiveLocale)
                 .task { await AdService.shared.start() }
         }

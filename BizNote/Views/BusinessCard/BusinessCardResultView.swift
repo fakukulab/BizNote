@@ -105,9 +105,16 @@ struct BusinessCardResultView: View {
     }
 
     private func loadImage() -> UIImage? {
-        guard !card.imagePath.isEmpty else { return nil }
-        let url = FileManager.cardImagesDirectory().appendingPathComponent(card.imagePath)
-        return UIImage(contentsOfFile: url.path)
+        card.cardImage
+    }
+}
+
+extension BusinessCard {
+    var cardImage: UIImage? {
+        if let imageData, let image = UIImage(data: imageData) {
+            return image
+        }
+        return FileManager.localCardImageData(path: imagePath, id: id).flatMap(UIImage.init(data:))
     }
 }
 

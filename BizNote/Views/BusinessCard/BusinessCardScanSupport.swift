@@ -427,6 +427,12 @@ extension FileManager {
         return base.appendingPathComponent("BusinessCards", isDirectory: true)
     }
 
+    static func localCardImageData(path: String, id: UUID) -> Data? {
+        // Earlier iOS versions stored a UUID JPEG filename in the local Documents folder.
+        guard path == "\(id.uuidString).jpg" else { return nil }
+        return try? Data(contentsOf: cardImagesDirectory().appendingPathComponent(path))
+    }
+
     static func ensureCardImagesDirectory() throws -> URL {
         let dir = cardImagesDirectory()
         if !FileManager.default.fileExists(atPath: dir.path) {
