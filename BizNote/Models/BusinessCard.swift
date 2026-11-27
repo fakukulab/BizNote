@@ -20,6 +20,7 @@ struct BusinessCardDraft: Identifiable, Sendable {
     var memo: String = ""
 
     var imagePath: String = ""
+    var imageData: Data?
 
     /// OCR confidence (0...1) per field, keyed by field name. Not persisted — used only to
     /// highlight low-confidence fields for the user to double-check in the scan review screen.
@@ -43,7 +44,7 @@ struct BusinessCardDraft: Identifiable, Sendable {
         card.website = website
         card.memo = memo
         card.imagePath = imagePath
-        card.imageData = FileManager.localCardImageData(path: imagePath, id: id)
+        card.imageData = imageData ?? FileManager.localCardImageData(path: imagePath, id: id)
         return card
     }
 }

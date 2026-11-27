@@ -99,11 +99,12 @@ enum BusinessCardScanProcessor {
             draft.memo = bestLines.map(\.text).joined(separator: "\n")
         }
 
-        if let url = try? saveImage(bestDisplayImage, id: draft.id) {
-            draft.imagePath = url.lastPathComponent
-        } else if let url = try? saveImage(image, id: draft.id) {
-            draft.imagePath = url.lastPathComponent
+        guard let imageData = jpegData(from: bestDisplayImage) ?? jpegData(from: image) else {
+            throw BusinessCardScanError.imageSaveFailed
         }
+        let url = try saveImage(imageData, id: draft.id)
+        draft.imagePath = url.lastPathComponent
+        draft.imageData = imageData
 
         return draft
     }
@@ -181,11 +182,7 @@ enum BusinessCardScanProcessor {
         return score
     }
 
-    private static func saveImage(_ image: UIImage, id: UUID) throws -> URL {
-        guard let data = jpegData(from: image) else {
-            throw BusinessCardScanError.imageSaveFailed
-        }
-
+    private static func saveImage(_ data: Data, id: UUID) throws -> URL {
         do {
             let dir = try FileManager.ensureCardImagesDirectory()
             let url = dir.appendingPathComponent("\(id.uuidString).jpg")
