@@ -1,3 +1,4 @@
+import EventKit
 import SwiftUI
 import SwiftData
 import UIKit
@@ -15,6 +16,7 @@ struct WorkLogTemplateSection: View {
     @State private var showCalendarError = false
     @State private var eventSaveFailed = false
     @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.scenePhase) private var scenePhase
     @Environment(\.isReadyForSheetPresentation) private var isReadyForSheetPresentation
     @FocusState private var focusedTaskID: UUID?
     @State private var editingWorkItemOrder: [UUID]?
@@ -126,6 +128,15 @@ struct WorkLogTemplateSection: View {
                 previousItems: data.workItems.filter { $0.lastSyncedAchievementText != nil }
             )
         }
+        .task(id: scenePhase) {
+            if scenePhase == .active { refreshCalendarEvents() }
+        }
+        .onChange(of: syncWorkLogEventsWithCalendar) { _, enabled in
+            if enabled { refreshCalendarEvents() }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .EKEventStoreChanged)) { _ in
+            if scenePhase == .active { refreshCalendarEvents() }
+        }
         .onChange(of: isEnabled) { _, enabled in
             if !enabled {
                 focusedTaskID = nil
@@ -162,15 +173,7 @@ struct WorkLogTemplateSection: View {
                 Button {
                     openEvent(entry)
                 } label: {
-                    Label {
-                        if let start = entry.startDate, let end = entry.endDate {
-                            Text(start..<end, format: .interval.day().month().year().hour().minute())
-                        } else {
-                            Text(data.date, format: .dateTime.year().month().day())
-                        }
-                    } icon: {
-                        Image(systemName: "calendar")
-                    }
+                    WorkLogEventSummary(entry: entry, fallbackDate: data.date)
                 }
                 .disabled(isSyncingEvent)
                 .swipeActions(edge: .trailing, allowsFullSwipe: false) {
@@ -209,6 +212,14 @@ struct WorkLogTemplateSection: View {
         }
     }
 
+    private func refreshCalendarEvents() {
+        guard !isSyncingEvent, eventDraft == nil, pendingEventDraft == nil else { return }
+        let refreshed = CalendarReminderSyncService.shared.refreshWorkLogEvents(data.majorEvents, in: note.id)
+        if refreshed != data.majorEvents {
+            data.majorEvents = refreshed
+        }
+    }
+
     private func openEvent(_ entry: WorkLogTemplateData.MajorEvent) {
         if isReadyForSheetPresentation {
             eventDraft = entry
@@ -226,10 +237,14 @@ struct WorkLogTemplateSection: View {
             let synced = shouldSync
                 ? await CalendarReminderSyncService.shared.syncWorkLogEvent(draft, in: noteID)
                 : nil
+            var saved = synced ?? draft
+            if shouldSync && synced == nil {
+                saved.hasPendingCalendarChanges = true
+            }
             if let index = data.majorEvents.firstIndex(where: { $0.id == draft.id }) {
-                data.majorEvents[index] = synced ?? draft
+                data.majorEvents[index] = saved
             } else {
-                data.majorEvents.append(synced ?? draft)
+                data.majorEvents.append(saved)
             }
             note.templateData = TemplateCoder.encode(data)
             onChange()
@@ -342,6 +357,51 @@ private struct WorkLogStatusPicker: UIViewRepresentable {
     }
 }
 
+private struct WorkLogEventSummary: View {
+    let entry: WorkLogTemplateData.MajorEvent
+    let fallbackDate: Date
+
+    var body: some View {
+        Label {
+            VStack(alignment: .leading, spacing: 5) {
+                Text(entry.title.isEmpty ? String(localized: "workLog.majorEvent") : entry.title)
+                    .font(.headline)
+                    .foregroundStyle(.primary)
+
+                VStack(alignment: .leading, spacing: 4) {
+                    if let start = entry.startDate {
+                        LabeledContent("workLog.eventStart") {
+                            Text(start, format: .dateTime.year().month().day().hour().minute())
+                        }
+                    }
+                    if let end = entry.endDate {
+                        LabeledContent("workLog.eventEnd") {
+                            Text(end, format: .dateTime.year().month().day().hour().minute())
+                        }
+                    }
+                    if entry.startDate == nil && entry.endDate == nil {
+                        Text(fallbackDate, format: .dateTime.year().month().day())
+                    }
+                    if let location = entry.location, !location.isEmpty {
+                        Label(location, systemImage: "mappin")
+                    }
+                    if let details = entry.details, !details.isEmpty {
+                        Text(details)
+                    }
+                }
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+            }
+            .multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.vertical, 4)
+        } icon: {
+            Image(systemName: "calendar")
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
 private struct WorkLogEventEditor: View {
     @Environment(\.dismiss) private var dismiss
     @State private var draft: WorkLogTemplateData.MajorEvent
@@ -369,6 +429,15 @@ private struct WorkLogEventEditor: View {
                         end = current.addingTimeInterval(max(60, end.timeIntervalSince(previous)))
                     }
                 DatePicker(String(localized: "workLog.eventEnd", defaultValue: "Ends"), selection: $end, in: start...)
+                TextField("workLog.eventLocation", text: Binding(
+                    get: { draft.location ?? "" },
+                    set: { draft.location = $0 }
+                ))
+                TextField("workLog.eventDetails", text: Binding(
+                    get: { draft.details ?? "" },
+                    set: { draft.details = $0 }
+                ), axis: .vertical)
+                .lineLimit(2...5)
             }
             .disabled(isSaving)
             .navigationTitle(String(localized: "workLog.majorEvent", defaultValue: "Key Event"))
@@ -381,6 +450,8 @@ private struct WorkLogEventEditor: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button(String(localized: "action.save")) {
                         draft.title = draft.title.trimmingCharacters(in: .whitespacesAndNewlines)
+                        draft.location = draft.location?.trimmingCharacters(in: .whitespacesAndNewlines)
+                        draft.details = draft.details?.trimmingCharacters(in: .whitespacesAndNewlines)
                         draft.startDate = start
                         draft.endDate = end
                         onSave(draft)

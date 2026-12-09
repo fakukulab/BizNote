@@ -11,10 +11,13 @@ struct WorkLogTemplateData: Codable, Equatable {
     struct MajorEvent: Codable, Identifiable, Equatable {
         var id = UUID()
         var title = ""
+        var location: String? = nil
+        var details: String? = nil
         var startDate: Date? = nil
         var endDate: Date? = nil
         var calendarEventIdentifier: String? = nil
         var lastSyncedStartDate: Date? = nil
+        var hasPendingCalendarChanges: Bool? = nil
     }
 
     var orderedWorkItems: [WorkItem] {

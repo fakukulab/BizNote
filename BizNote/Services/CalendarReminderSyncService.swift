@@ -70,6 +70,36 @@ final class CalendarReminderSyncService {
         return await hasEventAccess(requestIfNeeded: true)
     }
 
+    func refreshWorkLogEvents(
+        _ entries: [WorkLogTemplateData.MajorEvent],
+        in noteID: UUID
+    ) -> [WorkLogTemplateData.MajorEvent] {
+        guard defaults.bool(forKey: Self.workLogCalendarSyncKey) else { return entries }
+        switch EKEventStore.authorizationStatus(for: .event) {
+        case .fullAccess, .authorized:
+            break
+        default:
+            return entries
+        }
+
+        return entries.map { entry in
+            guard entry.hasPendingCalendarChanges != true,
+                  entry.calendarEventIdentifier != nil || entry.lastSyncedStartDate != nil,
+                  let event = findWorkLogEvent(entry, url: workLogEventURL(entry.id, noteID: noteID))
+            else { return entry }
+
+            var refreshed = entry
+            refreshed.title = event.title ?? ""
+            refreshed.startDate = event.startDate
+            refreshed.endDate = event.endDate
+            refreshed.location = event.location
+            refreshed.details = event.notes
+            refreshed.calendarEventIdentifier = event.eventIdentifier
+            refreshed.lastSyncedStartDate = event.startDate
+            return refreshed
+        }
+    }
+
     func syncWorkLogEvent(
         _ entry: WorkLogTemplateData.MajorEvent,
         in noteID: UUID
@@ -90,6 +120,12 @@ final class CalendarReminderSyncService {
             event.calendar = calendar
         }
         event.title = entry.title
+        if let location = entry.location {
+            event.location = location.isEmpty ? nil : location
+        }
+        if let details = entry.details {
+            event.notes = details.isEmpty ? nil : details
+        }
         event.startDate = start
         event.endDate = end
         event.isAllDay = false
@@ -100,6 +136,7 @@ final class CalendarReminderSyncService {
             var synced = entry
             synced.calendarEventIdentifier = event.eventIdentifier
             synced.lastSyncedStartDate = start
+            synced.hasPendingCalendarChanges = nil
             return synced
         } catch {
             return nil
