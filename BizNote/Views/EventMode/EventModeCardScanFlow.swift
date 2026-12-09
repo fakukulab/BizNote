@@ -6,6 +6,8 @@ struct EventModeCardScanFlow: View {
     var onScanned: (EventVisitorDraft) -> Void
     var onCancel: () -> Void
 
+    @State private var usesPaperScanner = false
+    @State private var codeScanStatus: String?
     @State private var isProcessing = false
     @State private var errorMessage: String?
     @State private var processingTask: Task<Void, Never>?
@@ -30,8 +32,44 @@ struct EventModeCardScanFlow: View {
                     )
                     .toolbar {
                         ToolbarItem(placement: .primaryAction) {
-                            Button(String(localized: "businessCard.rescan")) { self.errorMessage = nil }
+                            Button(String(localized: "businessCard.rescan")) {
+                                usesPaperScanner = false
+                                self.errorMessage = nil
+                            }
                         }
+                    }
+                } else if DigitalBusinessCardScanView.isSupported && !usesPaperScanner {
+                    DigitalBusinessCardScanView(
+                        onRead: { draft in
+                            usesPaperScanner = false
+                            onScanned(EventVisitorDraft.merging(
+                                businessCardDrafts: [draft],
+                                countryCode: EventModeSettings.defaultCountryCode
+                            ))
+                        },
+                        onUnavailable: { error in
+                            let message = String(localized: "businessCard.codeScannerUnavailable")
+                            codeScanStatus = "\(message) (\((error as NSError).code))"
+                        },
+                        onUnrecognizedCode: {
+                            codeScanStatus = String(localized: "businessCard.unrecognizedContactCode")
+                        }
+                    )
+                    .ignoresSafeArea()
+                    .overlay(alignment: .bottom) {
+                        VStack(spacing: 12) {
+                            Text(codeScanStatus ?? String(localized: "businessCard.codeScan"))
+                                .padding(10)
+                                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
+                            Button {
+                                usesPaperScanner = true
+                            } label: {
+                                Label("businessCard.paperScan", systemImage: "doc.viewfinder")
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .controlSize(.large)
+                        }
+                        .padding()
                     }
                 } else {
                     #if targetEnvironment(simulator)

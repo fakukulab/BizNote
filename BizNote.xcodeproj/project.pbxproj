@@ -85,6 +85,7 @@
 		DDC142C99F214713C0D4CBB1 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B3A2B18EE399D4E6BA3AE88 /* SettingsView.swift */; };
 		E088E5562319CBC09BD96E3A /* BusinessCardResultView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2FEE67F4EF602A2364DB586 /* BusinessCardResultView.swift */; };
 		E484CE08744E747A3FC86737 /* BusinessCardParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = 42B7E69474B26DA2854EF1D3 /* BusinessCardParser.swift */; };
+		DDDF35CFBE2F457784121920 /* DigitalBusinessCardReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = DDDF35CFBE2F457784121921 /* DigitalBusinessCardReader.swift */; };
 		F86188BF884A5E15697B0766 /* NoteCategory.swift in Sources */ = {isa = PBXBuildFile; fileRef = B05AF7B96993492E5D0E96BD /* NoteCategory.swift */; };
 /* End PBXBuildFile section */
 
@@ -110,6 +111,7 @@
 		383AD2C98C3F86BB94A31DFE /* BusinessCardListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BusinessCardListView.swift; sourceTree = "<group>"; };
 		3DFFAB18674577C05551BF0C /* ExportView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExportView.swift; sourceTree = "<group>"; };
 		42B7E69474B26DA2854EF1D3 /* BusinessCardParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BusinessCardParser.swift; sourceTree = "<group>"; };
+		DDDF35CFBE2F457784121921 /* DigitalBusinessCardReader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DigitalBusinessCardReader.swift; sourceTree = "<group>"; };
 		4B3A2B18EE399D4E6BA3AE88 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		5508E397307BF2A7009FFE29 /* EventModeResetVisitorsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EventModeResetVisitorsView.swift; sourceTree = "<group>"; };
 		550BCB87308C63BD001500FD /* AdService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdService.swift; sourceTree = "<group>"; };
@@ -238,6 +240,7 @@
 			isa = PBXGroup;
 			children = (
 				42B7E69474B26DA2854EF1D3 /* BusinessCardParser.swift */,
+				DDDF35CFBE2F457784121921 /* DigitalBusinessCardReader.swift */,
 				38352D4CB7ADF90421037EDC /* ExcelExportService.swift */,
 				CE1B65EAB397D348D24F860D /* OCRService.swift */,
 				556077D33031CA5F00FDBAFD /* LocationService.swift */,
@@ -563,6 +566,7 @@
 				5583C60A3075F22E0069A4D8 /* EventModeDuplicateMergeView.swift in Sources */,
 				5583C6063075F08A0069A4D8 /* EventModeVideoStorage.swift in Sources */,
 				E484CE08744E747A3FC86737 /* BusinessCardParser.swift in Sources */,
+				DDDF35CFBE2F457784121920 /* DigitalBusinessCardReader.swift in Sources */,
 				5583C614307719910069A4D8 /* EventModePINSetupView.swift in Sources */,
 				553183C03044848E00E228C5 /* CustomNoteTemplate.swift in Sources */,
 				5583C5DF307557910069A4D8 /* EventVisitor.swift in Sources */,

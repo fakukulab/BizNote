@@ -30,6 +30,18 @@ enum BusinessCardScanProcessor {
     }
 
     private static func processSingleImage(_ image: UIImage, languages: [String]?) async throws -> BusinessCardDraft {
+        if var draft = DigitalBusinessCardReader.read(from: image) {
+            try Task.checkCancellation()
+            let languageFields = [draft.name, draft.company, draft.department, draft.jobTitle, draft.address]
+            draft.scannedLanguage = OCRService.detectPrimaryLanguage(from: languageFields)
+            if let imageData = jpegData(from: image) {
+                draft.imageData = imageData
+                draft.imagePath = (try? saveImage(imageData, id: draft.id))?.lastPathComponent ?? ""
+            }
+            return draft
+        }
+
+        try Task.checkCancellation()
         let processedImage = BusinessCardImageProcessor.normalizedBusinessCardImage(from: image)
         let ocr = OCRService()
         let parser = BusinessCardParser()
@@ -287,6 +299,14 @@ private struct BusinessCardDraftEditorSection: View {
             DraftLabeledField(label: String(localized: "businessCard.website"),
                               text: $draft.website, keyboard: .URL)
             LowConfidenceCaption(confidence: draft.fieldConfidence["website"], value: draft.website)
+
+            if !draft.fax.isEmpty {
+                DraftLabeledField(label: String(localized: "businessCard.fax"),
+                                  text: $draft.fax, keyboard: .phonePad)
+            }
+            if !draft.address.isEmpty {
+                TextField(String(localized: "businessCard.address"), text: $draft.address, axis: .vertical)
+            }
 
             TextField(String(localized: "businessCard.memo"), text: $draft.memo, axis: .vertical)
                 .lineLimit(2...6)
