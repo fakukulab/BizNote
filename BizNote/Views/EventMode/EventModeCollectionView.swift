@@ -18,30 +18,28 @@ struct EventModeCollectionView: View {
     @State private var activeSheet: EventModeCollectionSheet?
     @State private var playback = EventModePlaybackController()
     @State private var promoVideoFilenames = EventModeSettings.promoVideoFilenames
-    @ScaledMetric private var placeholderIconSize: CGFloat = 72
 
     var body: some View {
-        VStack(spacing: 0) {
-            ZStack {
-                if !promoVideoFilenames.isEmpty {
-                    EventModePromoVideoView(player: playback.player)
-                        .ignoresSafeArea()
-                } else {
-                    Color(.secondarySystemBackground)
-                    VStack(spacing: 16) {
-                        Image(systemName: "person.crop.rectangle.badge.plus")
-                            .font(.system(size: placeholderIconSize))
-                            .foregroundStyle(.secondary)
-                        Text(preset.name.isEmpty ? EventModeSettings.localized("note.untitled", defaultValue: "제목 없음") : preset.name)
-                            .font(.title.bold())
-                        Text(EventModeSettings.localized("eventMode.collection.placeholder", defaultValue: "명함을 등록해 주세요"))
-                            .font(.title3)
-                            .foregroundStyle(.secondary)
-                    }
+        ZStack {
+            if !promoVideoFilenames.isEmpty {
+                EventModePromoVideoView(player: playback.player)
+                    .ignoresSafeArea(edges: [.top, .horizontal])
+            } else {
+                Rectangle()
+                    .fill(.background.secondary)
+                    .ignoresSafeArea(edges: [.top, .horizontal])
+                ContentUnavailableView {
+                    Label(
+                        preset.name.isEmpty ? EventModeSettings.localized("note.untitled", defaultValue: "제목 없음") : preset.name,
+                        systemImage: "person.crop.rectangle.badge.plus"
+                    )
+                } description: {
+                    Text(EventModeSettings.localized("eventMode.collection.placeholder", defaultValue: "명함을 등록해 주세요"))
                 }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
             HStack(spacing: 0) {
                 EventModeCollectionButton(
                     title: EventModeSettings.localized("eventMode.collection.scanCard", defaultValue: "명함 스캔"),
@@ -59,7 +57,9 @@ struct EventModeCollectionView: View {
                     activeSheet = .manualEntry(nil, .manualInput)
                 }
             }
-            .frame(height: 140)
+            .frame(minHeight: 140)
+            .fixedSize(horizontal: false, vertical: true)
+            .background(.background)
         }
         .fullScreenCover(item: $activeSheet) { sheet in
             switch sheet {

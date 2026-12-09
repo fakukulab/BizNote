@@ -28,13 +28,30 @@ enum EventVisitorSortOption: String, CaseIterable, Identifiable {
     }
 }
 
+private extension View {
+    /// Collapses the search field to a button where supported, so it doesn't crowd the
+    /// navigation bar row in portrait.
+    @ViewBuilder
+    func minimizedSearchField() -> some View {
+        if #available(iOS 26.0, *) {
+            searchToolbarBehavior(.minimize)
+        } else {
+            self
+        }
+    }
+}
+
 struct EventModeVisitorListView: View {
     @Bindable var preset: ExhibitionPreset
     @Environment(\.modelContext) private var context
+    @Environment(\.eventModeStaffNavigation) private var staffNavigation
 
     @State private var searchText = ""
     @State private var sortOption: EventVisitorSortOption = .newest
     @State private var countryFilter: String?
+    /// Visitor opened from the swipe "edit" action; row taps use `NavigationLink(value:)`.
+    @State private var editingVisitorID: UUID?
+    /// Selection mode for exporting: rows toggle a checkmark instead of opening the detail.
     @State private var isSelecting = false
     @State private var selectedIDs = Set<UUID>()
     @State private var showExportSheet = false
@@ -75,18 +92,20 @@ struct EventModeVisitorListView: View {
     }
 
     var body: some View {
+        let filtered = filtered
         List {
             Section {
-                HStack {
-                    Label(
-                        String(format: String(localized: "eventMode.list.totalCount", defaultValue: "총 %lld명"), visitors.count),
-                        systemImage: "person.3"
-                    )
-                    Spacer()
-                    Label(
-                        String(format: String(localized: "eventMode.list.todayCount", defaultValue: "오늘 %lld명"), todayCount),
-                        systemImage: "calendar"
-                    )
+                // Stacks the two counts when Dynamic Type makes a single row too wide.
+                ViewThatFits(in: .horizontal) {
+                    HStack {
+                        totalCountLabel
+                        Spacer()
+                        todayCountLabel
+                    }
+                    VStack(alignment: .leading, spacing: 4) {
+                        totalCountLabel
+                        todayCountLabel
+                    }
                 }
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
@@ -111,29 +130,32 @@ struct EventModeVisitorListView: View {
                     ForEach(filtered) { visitor in
                         rowContent(for: visitor)
                     }
-                    .onDelete { indexSet in
-                        for index in indexSet { context.delete(filtered[index]) }
-                        try? context.save()
-                    }
                 }
             }
         }
         .searchable(text: $searchText, prompt: String(localized: "search.prompt", defaultValue: "Search"))
         .navigationTitle(preset.name.isEmpty ? String(localized: "eventMode.list.title", defaultValue: "방문객 목록") : preset.name)
         .navigationDestination(for: UUID.self) { id in
-            if let visitor = visitors.first(where: { $0.id == id }) {
-                EventModeVisitorDetailView(visitor: visitor)
-            }
+            visitorDetail(for: id)
+        }
+        .navigationDestination(item: $editingVisitorID) { id in
+            visitorDetail(for: id)
         }
         .toolbar {
-            ToolbarItem(placement: .topBarLeading) {
+            // One row: the list's actions on the leading side, the staff navigation and search
+            // on the trailing side.
+            ToolbarItemGroup(placement: .topBarLeading) {
                 Button(isSelecting ? String(localized: "action.done") : String(localized: "eventMode.list.select", defaultValue: "선택")) {
                     isSelecting.toggle()
                     if !isSelecting { selectedIDs.removeAll() }
                 }
-            }
-            ToolbarItem(placement: .primaryAction) {
-                Menu(String(localized: "eventMode.list.filter", defaultValue: "필터"), systemImage: "line.3.horizontal.decrease.circle") {
+
+                Menu(
+                    String(localized: "eventMode.list.filter", defaultValue: "필터"),
+                    systemImage: countryFilter == nil
+                        ? "line.3.horizontal.decrease.circle"
+                        : "line.3.horizontal.decrease.circle.fill"
+                ) {
                     Picker(String(localized: "eventMode.list.sort", defaultValue: "정렬"), selection: $sortOption) {
                         ForEach(EventVisitorSortOption.allCases) { option in
                             Text(option.localizedName).tag(option)
@@ -147,31 +169,51 @@ struct EventModeVisitorListView: View {
                     }
                 }
                 .labelStyle(.iconOnly)
-            }
-            if !duplicateGroups.isEmpty {
-                ToolbarItem(placement: .primaryAction) {
+
+                if !duplicateGroups.isEmpty {
                     Button {
                         showDuplicateMerge = true
                     } label: {
                         Label(String(localized: "eventMode.duplicate.title", defaultValue: "중복 정리"), systemImage: "arrow.triangle.merge")
                     }
+                    .labelStyle(.iconOnly)
                 }
-            }
-            ToolbarItem(placement: .primaryAction) {
+
+                if isSelecting {
+                    Button(String(localized: "export.all")) {
+                        let visibleIDs = Set(filtered.map(\.id))
+                        if visibleIDs.isSubset(of: selectedIDs) {
+                            selectedIDs.subtract(visibleIDs)
+                        } else {
+                            selectedIDs.formUnion(visibleIDs)
+                        }
+                    }
+                }
+
+                // Always visible: outside selection mode it starts selecting, then it exports.
                 Button {
-                    showExportSheet = true
+                    if isSelecting {
+                        showExportSheet = true
+                    } else {
+                        isSelecting = true
+                    }
                 } label: {
                     Label(String(localized: "action.export"), systemImage: "square.and.arrow.up")
                 }
+                .labelStyle(.iconOnly)
+                .disabled(isSelecting && selectedIDs.isEmpty)
+            }
+
+            if let staffNavigation {
+                EventModeStaffToolbar(navigation: staffNavigation)
             }
         }
+        .minimizedSearchField()
         .sheet(isPresented: $showExportSheet) {
             NavigationStack {
                 EventModeExportView(
                     preset: preset,
-                    allVisitors: visitors,
-                    filteredVisitors: filtered,
-                    selectedVisitors: visitors.filter { selectedIDs.contains($0.id) }
+                    visitors: visitors.filter { selectedIDs.contains($0.id) }
                 )
             }
         }
@@ -201,13 +243,51 @@ struct EventModeVisitorListView: View {
                         .foregroundStyle(selectedIDs.contains(visitor.id) ? Color.accentColor : Color.secondary)
                     visitorRow(visitor)
                 }
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .accessibilityAddTraits(selectedIDs.contains(visitor.id) ? .isSelected : [])
         } else {
             NavigationLink(value: visitor.id) {
                 visitorRow(visitor)
             }
+            .swipeActions(edge: .trailing) {
+                Button(role: .destructive) {
+                    context.delete(visitor)
+                    try? context.save()
+                } label: {
+                    Label(String(localized: "note.delete"), systemImage: "trash")
+                }
+
+                Button {
+                    editingVisitorID = visitor.id
+                } label: {
+                    Label(String(localized: "action.edit"), systemImage: "pencil")
+                }
+                .tint(.accentColor)
+            }
         }
+    }
+
+    @ViewBuilder
+    private func visitorDetail(for id: UUID) -> some View {
+        if let visitor = visitors.first(where: { $0.id == id }) {
+            EventModeVisitorDetailView(visitor: visitor)
+        }
+    }
+
+    private var totalCountLabel: some View {
+        Label(
+            String(format: String(localized: "eventMode.list.totalCount", defaultValue: "총 %lld명"), visitors.count),
+            systemImage: "person.3"
+        )
+    }
+
+    private var todayCountLabel: some View {
+        Label(
+            String(format: String(localized: "eventMode.list.todayCount", defaultValue: "오늘 %lld명"), todayCount),
+            systemImage: "calendar"
+        )
     }
 
     private func visitorRow(_ visitor: EventVisitor) -> some View {
@@ -255,7 +335,7 @@ struct EventModeVisitorListView: View {
                 }
                 .font(.caption.weight(.semibold))
             }
-            Text(DateFormatter.exportTimestamp.string(from: visitor.createdAt))
+            Text(visitor.createdAt, format: .dateTime.year().month().day().hour().minute())
                 .font(.caption2)
                 .foregroundStyle(.tertiary)
         }

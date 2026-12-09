@@ -53,13 +53,14 @@ struct ContentView: View {
                 iPhoneRoot()
             }
         }
-        .onGeometryChange(for: CGSize.self) { proxy in
-            proxy.size
-        } action: { newSize in
-            // The view's own size shrinks when the keyboard appears, which would flip
-            // portrait to `.wide` and rebuild the whole root (losing the open note's
-            // edit state). The window bounds are unaffected by the keyboard.
-            viewportSize = Self.activeWindowSize() ?? newSize
+        .background {
+            // Measured from this scene's own view, so it follows the window as it is resized
+            // or folded. A keyboard-ignoring probe is used because the content's own size
+            // shrinks when the keyboard appears, which would flip portrait to `.wide` and
+            // rebuild the whole root (losing the open note's edit state).
+            Color.clear
+                .ignoresSafeArea()
+                .onGeometryChange(for: CGSize.self) { $0.size } action: { viewportSize = $0 }
         }
         .onChange(of: sidebarSelection) { _, newSelection in
             // Event Mode is entered only after an interstitial ad (iPad sidebar only).
@@ -75,14 +76,6 @@ struct ContentView: View {
         .fullScreenCover(isPresented: $showEventMode) {
             EventModeRootView()
         }
-    }
-
-    private static func activeWindowSize() -> CGSize? {
-        UIApplication.shared.connectedScenes
-            .compactMap { $0 as? UIWindowScene }
-            .first { $0.activationState == .foregroundActive }?
-            .windows.first(where: \.isKeyWindow)?
-            .bounds.size
     }
 
     private var rootLayout: RootLayout {

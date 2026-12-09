@@ -4,18 +4,6 @@ import UIKit
 #endif
 
 extension View {
-    @ViewBuilder
-    func hideKeyboardOnTap() -> some View {
-        self.onTapGesture {
-            #if canImport(UIKit)
-            UIApplication.shared.sendAction(
-                #selector(UIResponder.resignFirstResponder),
-                to: nil, from: nil, for: nil
-            )
-            #endif
-        }
-    }
-
     /// Calls `action` once the enclosing push/presentation transition has
     /// fully finished animating. SwiftUI's `.onAppear` fires while a
     /// push/sheet transition can still be animating in; presenting a

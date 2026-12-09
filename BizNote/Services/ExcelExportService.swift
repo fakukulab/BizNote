@@ -395,33 +395,44 @@ final class ExcelExportService {
         dividerPath.stroke()
         y += 16
 
-        let labelWidth: CGFloat = 90
-        let valueWidth = contentWidth - labelWidth - 8
+        // Labels such as "Collection Method" are wider than a short fixed column, so they get
+        // a wider column, wrap inside it, and a gap keeps them clear of the values.
+        let labelWidth: CGFloat = 130
+        let columnGap: CGFloat = 16
+        let valueWidth = contentWidth - labelWidth - columnGap
         let valueAttributes: [NSAttributedString.Key: Any] = [.font: valueFont]
+        let labelAttributes: [NSAttributedString.Key: Any] = [.font: labelFont, .foregroundColor: metaColor]
+
+        func textHeight(_ text: String, width: CGFloat, attributes: [NSAttributedString.Key: Any]) -> CGFloat {
+            ceil((text as NSString).boundingRect(
+                with: CGSize(width: width, height: .greatestFiniteMagnitude),
+                options: [.usesLineFragmentOrigin, .usesFontLeading],
+                attributes: attributes,
+                context: nil
+            ).height)
+        }
 
         for field in fields {
             guard !field.value.isEmpty else { continue }
-            let boundingHeight = (field.value as NSString).boundingRect(
-                with: CGSize(width: valueWidth, height: .greatestFiniteMagnitude),
-                options: [.usesLineFragmentOrigin, .usesFontLeading],
-                attributes: valueAttributes,
-                context: nil
-            ).height
-            let rowHeight = max(16, ceil(boundingHeight) + 4)
+            let valueHeight = textHeight(field.value, width: valueWidth, attributes: valueAttributes)
+            let labelHeight = textHeight(field.label, width: labelWidth, attributes: labelAttributes)
+            let rowHeight = max(16, max(valueHeight, labelHeight) + 4)
 
             guard y + rowHeight <= pageBounds.height - margin else { break }
 
-            field.label.draw(
-                at: CGPoint(x: margin, y: y),
-                withAttributes: [.font: labelFont, .foregroundColor: metaColor]
+            (field.label as NSString).draw(
+                with: CGRect(x: margin, y: y, width: labelWidth, height: rowHeight),
+                options: [.usesLineFragmentOrigin, .usesFontLeading],
+                attributes: labelAttributes,
+                context: nil
             )
             (field.value as NSString).draw(
-                with: CGRect(x: margin + labelWidth, y: y, width: valueWidth, height: rowHeight),
+                with: CGRect(x: margin + labelWidth + columnGap, y: y, width: valueWidth, height: rowHeight),
                 options: [.usesLineFragmentOrigin, .usesFontLeading],
                 attributes: valueAttributes,
                 context: nil
             )
-            y += rowHeight + 6
+            y += rowHeight + 8
         }
     }
 

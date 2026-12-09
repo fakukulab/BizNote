@@ -17,8 +17,8 @@ struct EventModeDuplicateMergeView: View {
                         systemImage: "checkmark.circle"
                     )
                 } else {
-                    ForEach(groups.indices, id: \.self) { index in
-                        let group = groups[index]
+                    // A group is identified by its primary (first) visitor.
+                    ForEach(groups, id: \.first?.id) { group in
                         if let primary = group.first {
                             Section {
                                 ForEach(group) { visitor in

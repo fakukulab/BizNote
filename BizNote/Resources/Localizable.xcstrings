@@ -209,6 +209,12 @@
     "action.more" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "More"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "new",
@@ -317,6 +323,12 @@
     "action.ok" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OK"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "new",
@@ -569,6 +581,12 @@
     "businessCard.duplicate.check" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Check for Duplicates in Contacts"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "new",
@@ -580,6 +598,12 @@
     "businessCard.duplicate.title" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Check for Duplicates"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "new",
@@ -672,6 +696,12 @@
     "businessCard.importFromPhotos" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Import from Photos"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "new",
@@ -699,6 +729,12 @@
     "businessCard.lowConfidenceHint" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recognition confidence is low. Please check the original image."
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "new",
@@ -979,6 +1015,40 @@
         }
       }
     },
+    "calendar.nextMonth" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Next Month"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "다음 달"
+          }
+        }
+      }
+    },
+    "calendar.previousMonth" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Previous Month"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "이전 달"
+          }
+        }
+      }
+    },
     "category.exhibition" : {
       "localizations" : {
         "en" : {
@@ -1110,6 +1180,12 @@
     "customTemplate.achievement" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Achievements"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "new",
@@ -1121,6 +1197,12 @@
     "customTemplate.addEvent" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add Event"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "new",
@@ -1132,6 +1214,12 @@
     "customTemplate.attachments" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Attachments"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "new",
@@ -1143,6 +1231,12 @@
     "customTemplate.taskBoard" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tasks"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "new",
@@ -1154,6 +1248,12 @@
     "customTemplate.work" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tasks"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "new",
@@ -3465,6 +3565,40 @@
         }
       }
     },
+    "eventMode.settings.pin.removeConfirm.message" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Biometric unlock will also be turned off."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "생체 인증 잠금 해제도 함께 꺼집니다."
+          }
+        }
+      }
+    },
+    "eventMode.settings.pin.removeConfirm.title" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove the staff PIN?"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "담당자 PIN을 해제할까요?"
+          }
+        }
+      }
+    },
     "eventMode.settings.pin.set" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -3771,6 +3905,54 @@
         }
       }
     },
+    "eventMode.staff.exit" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Exit"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "종료"
+          }
+        }
+      }
+    },
+    "eventMode.staff.screen" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Screen"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "화면"
+          }
+        }
+      }
+    },
+    "eventMode.staff.settings" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Settings"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "설정"
+          }
+        }
+      }
+    },
     "eventMode.staff.unlock" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -3784,6 +3966,22 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "담당자 잠금 해제"
+          }
+        }
+      }
+    },
+    "eventMode.staff.visitor" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Visitor"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "방문객"
           }
         }
       }
@@ -4367,6 +4565,12 @@
     "export.error.unsupportedFormat" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This export format isn’t supported."
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "new",
@@ -5493,6 +5697,12 @@
     },
     "note.untitled" : {
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Untitled"
+          }
+        },
         "ja" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -6805,6 +7015,12 @@
     "template.exhibition.taskDetails" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Task Details"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "new",
@@ -7168,6 +7384,12 @@
     "template.meeting.participant.company" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Company"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "new",
@@ -7179,6 +7401,12 @@
     "template.meeting.participant.name" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Name"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "new",
@@ -7206,6 +7434,12 @@
     "template.meeting.participants.add" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add Participant"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "new",
@@ -7281,6 +7515,12 @@
     "template.taskForm.assignee" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Assignee"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "new",
@@ -7308,6 +7548,12 @@
     "template.workLog.attachments.add" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add File"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "new",
@@ -7368,6 +7614,12 @@
     "template.workLog.item.add" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add Item"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "new",
@@ -7377,7 +7629,14 @@
       }
     },
     "template.workLog.item.placeholder" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Task"
+          }
+        }
+      }
     },
     "template.workLog.itemPlaceholder" : {
       "localizations" : {

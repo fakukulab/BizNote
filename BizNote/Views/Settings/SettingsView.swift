@@ -5,26 +5,24 @@ struct SettingsView: View {
 
     var body: some View {
         Form {
-            Section(String(localized: "settings.noteCategories")) {
+            // Each row already names its destination, so the rows share one section
+            // instead of repeating the title as a section header.
+            Section {
                 NavigationLink(value: SettingsDestination.noteCategories) {
                     Label(String(localized: "settings.noteCategories"),
                           systemImage: "folder.badge.gearshape")
                 }
-            }
 
-            Section(String(localized: "settings.icloud.title")) {
                 NavigationLink(value: SettingsDestination.iCloud) {
                     Label(String(localized: "settings.icloud.title"), systemImage: "icloud")
                 }
-            }
 
-            Section(String(localized: "settings.integration.title", defaultValue: "Apple 앱 연동")) {
                 NavigationLink(value: SettingsDestination.integration) {
                     Label(String(localized: "settings.integration.title", defaultValue: "Apple 앱 연동"), systemImage: "app.connected.to.app.below.fill")
                 }
             }
 
-            Section(String(localized: "action.export")) {
+            Section {
                 Button {
                     showExporter = true
                 } label: {
@@ -49,7 +47,7 @@ struct SettingsView: View {
 
                 if let privacyPolicyURL {
                     Link(destination: privacyPolicyURL) {
-                        Label(String(localized: "settings.privacyPolicy"), systemImage: "hand.raised")
+                        Label(String(localized: "settings.privacyPolicy"), systemImage: "lock.shield")
                     }
                 }
 
@@ -77,7 +75,7 @@ struct SettingsView: View {
     }
 
     private var appVersion: String {
-        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.25"
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "-"
     }
 
     private var privacyPolicyURL: URL? {

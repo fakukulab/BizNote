@@ -4,6 +4,7 @@ import UniformTypeIdentifiers
 import LocalAuthentication
 
 struct EventModeSettingsView: View {
+    @Environment(\.eventModeStaffNavigation) private var staffNavigation
     @AppStorage(EventModeSettings.visitorLanguageKey) private var languageRaw: String = EventModeLanguage.korean.rawValue
     @AppStorage(EventModeSettings.defaultCountryCodeKey) private var defaultCountryCode: String = "KR"
     @State private var consentOverrideText = EventModeSettings.consentTextOverride ?? EventModeSettings.defaultConsentText
@@ -11,6 +12,7 @@ struct EventModeSettingsView: View {
 
     @State private var showCountryPicker = false
     @State private var showPINSetup = false
+    @State private var showRemovePINConfirm = false
     @State private var showResetVisitors = false
     @State private var pinExists = EventModeSettings.staffPIN != nil
     @State private var videoFilenames = EventModeSettings.promoVideoFilenames
@@ -70,9 +72,7 @@ struct EventModeSettingsView: View {
                 }
                 if pinExists {
                     Button(role: .destructive) {
-                        EventModeSettings.staffPIN = nil
-                        pinExists = false
-                        biometricUnlockEnabled = false
+                        showRemovePINConfirm = true
                     } label: {
                         Text(String(localized: "eventMode.settings.pin.remove", defaultValue: "PIN 해제"))
                     }
@@ -84,7 +84,7 @@ struct EventModeSettingsView: View {
             } footer: {
                 Text(String(
                     localized: "eventMode.settings.pin.footer",
-                    defaultValue: "PIN을 설정하지 않으면 수집 화면 우측 상단을 길게 눌러 바로 담당자 화면으로 진입합니다."
+                    defaultValue: "PIN을 설정하지 않으면 수집 화면 우측 상단의 정보 아이콘(ⓘ)을 눌러 바로 담당자 화면으로 진입합니다."
                 ))
             }
 
@@ -117,9 +117,13 @@ struct EventModeSettingsView: View {
                         .foregroundStyle(.secondary)
                 } else {
                     ForEach(videoFilenames, id: \.self) { filename in
-                        Text(filename)
-                            .lineLimit(1)
-                            .truncationMode(.middle)
+                        Label {
+                            Text(filename)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                        } icon: {
+                            Image(systemName: "film")
+                        }
                     }
                     .onDelete { indexSet in
                         for index in indexSet {
@@ -135,13 +139,13 @@ struct EventModeSettingsView: View {
                     maxSelectionCount: nil,
                     matching: .videos
                 ) {
-                    Text(String(localized: "eventMode.settings.video.fromPhotos", defaultValue: "사진 앱에서 선택"))
+                    Label(String(localized: "eventMode.settings.video.fromPhotos", defaultValue: "사진 앱에서 선택"), systemImage: "photo.on.rectangle")
                 }
 
                 Button {
                     showFileImporter = true
                 } label: {
-                    Text(String(localized: "eventMode.settings.video.fromFiles", defaultValue: "파일 앱에서 선택"))
+                    Label(String(localized: "eventMode.settings.video.fromFiles", defaultValue: "파일 앱에서 선택"), systemImage: "folder")
                 }
             } header: {
                 Text(String(localized: "eventMode.settings.video", defaultValue: "홍보 영상"))
@@ -169,6 +173,11 @@ struct EventModeSettingsView: View {
         }
         .navigationTitle(String(localized: "eventMode.tab.settings", defaultValue: "설정"))
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if let staffNavigation {
+                EventModeStaffToolbar(navigation: staffNavigation)
+            }
+        }
         .sheet(isPresented: $showCountryPicker) {
             EventCountryPickerView(selection: $defaultCountryCode)
         }
@@ -179,6 +188,21 @@ struct EventModeSettingsView: View {
         }
         .sheet(isPresented: $showResetVisitors) {
             EventModeResetVisitorsView()
+        }
+        // An alert is shown centered on screen; a confirmation dialog is anchored to the
+        // tapped row (popover on iPad), which looked out of place here.
+        .alert(
+            String(localized: "eventMode.settings.pin.removeConfirm.title", defaultValue: "담당자 PIN을 해제할까요?"),
+            isPresented: $showRemovePINConfirm
+        ) {
+            Button(String(localized: "eventMode.settings.pin.remove", defaultValue: "PIN 해제"), role: .destructive) {
+                EventModeSettings.staffPIN = nil
+                pinExists = false
+                biometricUnlockEnabled = false
+            }
+            Button(String(localized: "action.cancel"), role: .cancel) {}
+        } message: {
+            Text(String(localized: "eventMode.settings.pin.removeConfirm.message", defaultValue: "생체 인증 잠금 해제도 함께 꺼집니다."))
         }
         .onChange(of: photoPickerItems) { _, newValue in
             guard !newValue.isEmpty else { return }

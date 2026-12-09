@@ -42,10 +42,8 @@ struct NoteCategoriesSettingsView: View {
         .navigationTitle(String(localized: "settings.noteCategories"))
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
-                Button {
+                Button(String(localized: "settings.addNoteCategory"), systemImage: "plus") {
                     showAdd = true
-                } label: {
-                    Image(systemName: "plus")
                 }
             }
         }
@@ -106,6 +104,12 @@ struct NoteCategoryEditor: View {
             .flatMap { TemplateCoder.decode(CustomNoteTemplateData.self, from: $0.templateData) }
             ?? CustomNoteTemplateData.defaultTemplate
         _templateSections = State(initialValue: template.sections)
+        // Seed the form from the category up front so the first frame already shows its values.
+        if let category {
+            _name = State(initialValue: category.name)
+            _systemIconName = State(initialValue: category.systemIconName)
+            _color = State(initialValue: category.accentColor)
+        }
     }
 
     var body: some View {
@@ -134,6 +138,7 @@ struct NoteCategoryEditor: View {
                                 )
                         }
                         .buttonStyle(.plain)
+                        .accessibilityAddTraits(systemIconName == icon ? .isSelected : [])
                     }
                 }
             }
@@ -154,9 +159,6 @@ struct NoteCategoryEditor: View {
                             .frame(width: 24)
 
                         TextField(section.kind.defaultTitle, text: $section.title)
-                            .textFieldStyle(.roundedBorder)
-
-                        Spacer()
                     }
                 }
                 .onMove { source, destination in
@@ -184,13 +186,6 @@ struct NoteCategoryEditor: View {
                     dismiss()
                 }
                 .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty || !templateSections.contains { $0.isEnabled })
-            }
-        }
-        .onAppear {
-            if let category {
-                name = category.name
-                systemIconName = category.systemIconName
-                color = category.accentColor
             }
         }
     }

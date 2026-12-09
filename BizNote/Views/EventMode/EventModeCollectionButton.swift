@@ -19,8 +19,10 @@ struct EventModeCollectionButton: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .frame(minHeight: EventModeDesign.collectionButtonMinHeight)
+            // Make the whole area tappable, not just the icon and text.
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .background(Color.accentColor.opacity(0.1))
+        .background(.tint.opacity(0.1))
     }
 }

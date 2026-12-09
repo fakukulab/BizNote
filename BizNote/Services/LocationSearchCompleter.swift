@@ -1,12 +1,14 @@
 import Combine
 import MapKit
+import Observation
 
 @MainActor
-final class LocationSearchCompleter: NSObject, ObservableObject {
-    @Published var results: [MKLocalSearchCompletion] = []
+@Observable
+final class LocationSearchCompleter: NSObject {
+    var results: [MKLocalSearchCompletion] = []
 
-    private let completer = MKLocalSearchCompleter()
-    private lazy var delegate = Delegate(owner: self)
+    @ObservationIgnored private let completer = MKLocalSearchCompleter()
+    @ObservationIgnored private lazy var delegate = Delegate(owner: self)
 
     override init() {
         super.init()

@@ -14,6 +14,9 @@ struct MonthlyCalendarView: View {
     @Binding var displayedMonth: Date
     @Binding private var selectedEventID: UUID?
 
+    @ScaledMetric private var todayMarkerSize: CGFloat = 22
+    @ScaledMetric private var emptyCellHeight: CGFloat = 34
+
     private let calendar = Calendar.current
 
     init(eventRanges: [ClosedRange<Date>], displayedMonth: Binding<Date>) {
@@ -33,33 +36,45 @@ struct MonthlyCalendarView: View {
             HStack {
                 Button {
                     changeMonth(by: -1)
-                } label: { Image(systemName: "chevron.left") }
+                } label: {
+                    Image(systemName: "chevron.left")
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
+                }
                 .buttonStyle(.plain)
+                .accessibilityLabel(String(localized: "calendar.previousMonth", defaultValue: "이전 달"))
 
                 Spacer()
-                Text(monthTitle).font(.headline)
+                Text(displayedMonth, format: .dateTime.year().month())
+                    .font(.headline)
                 Spacer()
 
                 Button {
                     changeMonth(by: 1)
-                } label: { Image(systemName: "chevron.right") }
-                .buttonStyle(.plain)
-            }
-
-            HStack(spacing: 4) {
-                ForEach(weekdaySymbols, id: \.self) { symbol in
-                    Text(symbol)
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity)
+                } label: {
+                    Image(systemName: "chevron.right")
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
+                .accessibilityLabel(String(localized: "calendar.nextMonth", defaultValue: "다음 달"))
             }
 
-            VStack(spacing: 4) {
-                ForEach(weeks.indices, id: \.self) { row in
-                    HStack(spacing: 4) {
-                        ForEach(weeks[row].indices, id: \.self) { col in
-                            dayCell(weeks[row][col])
+            Grid(horizontalSpacing: 4, verticalSpacing: 4) {
+                GridRow {
+                    // Symbols repeat (e.g. "T", "S"), so identity is the position in the week.
+                    ForEach(Array(weekdaySymbols.enumerated()), id: \.offset) { _, symbol in
+                        Text(symbol)
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity)
+                    }
+                }
+
+                ForEach(weeks) { week in
+                    GridRow {
+                        ForEach(week.cells) { cell in
+                            dayCell(cell.date)
                         }
                     }
                 }
@@ -69,41 +84,49 @@ struct MonthlyCalendarView: View {
         .background(Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: 8))
     }
 
-    private var monthTitle: String {
-        let f = DateFormatter()
-        f.dateFormat = "yyyy.MM"
-        return f.string(from: displayedMonth)
-    }
-
+    /// Weekday symbols rotated so the first column matches the locale's first weekday.
     private var weekdaySymbols: [String] {
-        let f = DateFormatter()
-        return f.veryShortWeekdaySymbols ?? ["S", "M", "T", "W", "T", "F", "S"]
+        let symbols = calendar.veryShortStandaloneWeekdaySymbols
+        let shift = calendar.firstWeekday - 1
+        return Array(symbols[shift...] + symbols[..<shift])
     }
 
     private func changeMonth(by delta: Int) {
         displayedMonth = calendar.date(byAdding: .month, value: delta, to: displayedMonth) ?? displayedMonth
     }
 
-    private var weeks: [[Date?]] {
+    private struct CalendarCell: Identifiable {
+        /// Day of month for real days; negative placeholder for padding cells.
+        let id: Int
+        let date: Date?
+    }
+
+    private struct CalendarWeek: Identifiable {
+        let id: Int
+        let cells: [CalendarCell]
+    }
+
+    private var weeks: [CalendarWeek] {
         guard let monthInterval = calendar.dateInterval(of: .month, for: displayedMonth) else { return [] }
         let firstOfMonth = monthInterval.start
         let firstWeekday = calendar.component(.weekday, from: firstOfMonth)
-        let leadingEmpty = firstWeekday - 1
+        // Number of padding cells before day 1, relative to the locale's first weekday.
+        let leadingEmpty = (firstWeekday - calendar.firstWeekday + 7) % 7
         let daysInMonth = calendar.range(of: .day, in: .month, for: displayedMonth)?.count ?? 30
 
-        var days: [Date?] = Array(repeating: nil, count: leadingEmpty)
+        var cells: [CalendarCell] = (0..<leadingEmpty).map { CalendarCell(id: -($0 + 1), date: nil) }
         for d in 1...daysInMonth {
-            days.append(calendar.date(byAdding: .day, value: d - 1, to: firstOfMonth))
+            cells.append(CalendarCell(id: d, date: calendar.date(byAdding: .day, value: d - 1, to: firstOfMonth)))
         }
-        while days.count % 7 != 0 { days.append(nil) }
+        var trailing = 0
+        while cells.count % 7 != 0 {
+            trailing += 1
+            cells.append(CalendarCell(id: -(leadingEmpty + trailing), date: nil))
+        }
 
-        var result: [[Date?]] = []
-        var idx = 0
-        while idx < days.count {
-            result.append(Array(days[idx..<min(idx + 7, days.count)]))
-            idx += 7
+        return stride(from: 0, to: cells.count, by: 7).map { start in
+            CalendarWeek(id: start / 7, cells: Array(cells[start..<start + 7]))
         }
-        return result
     }
 
     @ViewBuilder
@@ -120,7 +143,7 @@ struct MonthlyCalendarView: View {
                     Text("\(calendar.component(.day, from: day))")
                         .font(.caption)
                         .foregroundStyle(calendar.isDateInToday(day) ? Color.white : Color.primary)
-                        .frame(width: 22, height: 22)
+                        .frame(width: todayMarkerSize, height: todayMarkerSize)
                         .background(Circle().fill(calendar.isDateInToday(day) ? Color.accentColor : Color.clear))
                     Circle()
                         .fill(matchingEvents.isEmpty ? Color.clear : Color.orange)
@@ -133,7 +156,7 @@ struct MonthlyCalendarView: View {
             .buttonStyle(.plain)
             .disabled(matchingEvents.isEmpty)
         } else {
-            Color.clear.frame(maxWidth: .infinity, minHeight: 34)
+            Color.clear.frame(maxWidth: .infinity, minHeight: emptyCellHeight)
         }
     }
 

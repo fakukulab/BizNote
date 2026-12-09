@@ -1,20 +1,12 @@
 import SwiftUI
 
-private enum EventModeExportRange: Hashable {
-    case all
-    case filtered
-    case selected
-}
-
+/// Exports the visitors chosen in the visitor list; only the file format is picked here.
 struct EventModeExportView: View {
     let preset: ExhibitionPreset
-    let allVisitors: [EventVisitor]
-    let filteredVisitors: [EventVisitor]
-    let selectedVisitors: [EventVisitor]
+    let visitors: [EventVisitor]
 
     @Environment(\.dismiss) private var dismiss
 
-    @State private var range: EventModeExportRange = .all
     @State private var format: SpreadsheetFormat = .xlsx
     @State private var includeCardImagesZip = false
     @State private var errorMessage: String?
@@ -23,19 +15,6 @@ struct EventModeExportView: View {
 
     var body: some View {
         Form {
-            Section(String(localized: "export.target")) {
-                Picker(String(localized: "export.target"), selection: $range) {
-                    Text(String(format: String(localized: "eventMode.export.range.all", defaultValue: "전체 (%lld)"), allVisitors.count))
-                        .tag(EventModeExportRange.all)
-                    Text(String(format: String(localized: "eventMode.export.range.filtered", defaultValue: "현재 필터 결과 (%lld)"), filteredVisitors.count))
-                        .tag(EventModeExportRange.filtered)
-                    Text(String(format: String(localized: "eventMode.export.range.selected", defaultValue: "선택 항목 (%lld)"), selectedVisitors.count))
-                        .tag(EventModeExportRange.selected)
-                }
-                .pickerStyle(.inline)
-                .labelsHidden()
-            }
-
             Section(String(localized: "eventMode.export.format", defaultValue: "파일 형식")) {
                 Picker(String(localized: "eventMode.export.format", defaultValue: "파일 형식"), selection: $format) {
                     ForEach(SpreadsheetFormat.allCases) { format in
@@ -89,13 +68,7 @@ struct EventModeExportView: View {
         }
     }
 
-    private var visitorsToExport: [EventVisitor] {
-        switch range {
-        case .all: allVisitors
-        case .filtered: filteredVisitors
-        case .selected: selectedVisitors
-        }
-    }
+    private var visitorsToExport: [EventVisitor] { visitors }
 
     private func runExport() {
         errorMessage = nil

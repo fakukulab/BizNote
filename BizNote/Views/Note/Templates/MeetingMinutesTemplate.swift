@@ -137,8 +137,8 @@ struct MeetingMinutesTemplateSection: View {
             }
 
             Section(String(localized: "template.meeting.participants")) {
-                ForEach(data.participants.indices, id: \.self) { i in
-                    Text(participantSummary(data.participants[i]))
+                ForEach(data.participants) { participant in
+                    Text(participantSummary(participant))
                 }
                 .onDelete { data.participants.remove(atOffsets: $0) }
 
@@ -691,17 +691,11 @@ private struct MeetingActionRow: View {
     }
 
     private func detailDateString(for date: Date) -> String {
-        let formatter = DateFormatter()
-        formatter.dateStyle = .short
-        formatter.timeStyle = .none
-        return formatter.string(from: date)
+        date.formatted(date: .numeric, time: .omitted)
     }
 
     private func detailTimeString(for date: Date) -> String {
-        let formatter = DateFormatter()
-        formatter.dateStyle = .none
-        formatter.timeStyle = .short
-        return formatter.string(from: date)
+        date.formatted(date: .omitted, time: .shortened)
     }
 }
 

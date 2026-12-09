@@ -8,6 +8,60 @@ enum EventModeTab: Hashable {
     case settings
 }
 
+/// What the staff navigation buttons need from the container. It is only present in the
+/// environment while the staff area is unlocked.
+struct EventModeStaffNavigation {
+    var currentTab: EventModeTab
+    var show: (EventModeTab) -> Void
+    var exit: () -> Void
+}
+
+extension EnvironmentValues {
+    @Entry var eventModeStaffNavigation: EventModeStaffNavigation?
+}
+
+/// The staff screen switcher, as one segmented control centered in the navigation bar so it
+/// shares the bar with each screen's own actions and search.
+struct EventModeStaffToolbar: ToolbarContent {
+    let navigation: EventModeStaffNavigation
+
+    private enum Item: Hashable {
+        case screen(EventModeTab)
+        case exit
+    }
+
+    var body: some ToolbarContent {
+        ToolbarItem(placement: .principal) {
+            Picker(
+                String(localized: "eventMode.tab.picker", defaultValue: "화면 전환"),
+                selection: Binding<Item>(
+                    get: { .screen(navigation.currentTab) },
+                    set: { item in
+                        switch item {
+                        case .screen(let tab): navigation.show(tab)
+                        // Exit isn't a destination: it asks for confirmation, and the
+                        // highlight stays on the current screen (the getter ignores it).
+                        case .exit: navigation.exit()
+                        }
+                    }
+                )
+            ) {
+                Text(String(localized: "eventMode.staff.screen", defaultValue: "Screen"))
+                    .tag(Item.screen(.collection))
+                Text(String(localized: "eventMode.staff.visitor", defaultValue: "Visitor"))
+                    .tag(Item.screen(.visitorList))
+                Text(String(localized: "eventMode.staff.settings", defaultValue: "Settings"))
+                    .tag(Item.screen(.settings))
+                Text(String(localized: "eventMode.staff.exit", defaultValue: "Exit"))
+                    .tag(Item.exit)
+            }
+            .pickerStyle(.segmented)
+            .font(.subheadline)
+            .fixedSize()
+        }
+    }
+}
+
 struct EventModeContainerView: View {
     @Environment(\.dismiss) private var dismiss
     @Bindable var preset: ExhibitionPreset
@@ -29,15 +83,16 @@ struct EventModeContainerView: View {
                     NavigationStack { EventModeSettingsView() }
                 }
             }
-
-            VStack {
-                if isStaffUnlocked {
-                    staffToolbar
-                }
-                Spacer()
-            }
+            // Staff navigation lives in each screen's own navigation bar, on the same row
+            // as that screen's actions and search, so nothing is drawn over it.
+            .environment(\.eventModeStaffNavigation, isStaffUnlocked ? staffNavigation : nil)
 
             cornerUnlockTrigger
+        }
+        .onChange(of: tab) { _, newTab in
+            if newTab == .collection {
+                isStaffUnlocked = false
+            }
         }
         .statusBarHidden(!isStaffUnlocked)
         .persistentSystemOverlays(.hidden)
@@ -51,41 +106,25 @@ struct EventModeContainerView: View {
                 tab = .visitorList
             }
         }
+        // An alert is shown centered on screen, unlike a confirmation dialog, which is
+        // anchored to the control that triggered it.
         .alert(
             String(localized: "eventMode.exit.title", defaultValue: "행사 모드를 종료할까요?"),
             isPresented: $showExitConfirm
         ) {
-            Button(String(localized: "eventMode.exit.confirm", defaultValue: "종료"), role: .destructive) {
+            Button(String(localized: "eventMode.staff.exit", defaultValue: "Exit"), role: .destructive) {
                 dismiss()
             }
             Button(String(localized: "action.cancel"), role: .cancel) {}
         }
     }
 
-    private var staffToolbar: some View {
-        HStack(spacing: 16) {
-            Picker(String(localized: "eventMode.tab.picker", defaultValue: "화면 전환"), selection: $tab) {
-                Text(String(localized: "eventMode.tab.collection", defaultValue: "수집 화면")).tag(EventModeTab.collection)
-                Text(String(localized: "eventMode.tab.visitorList", defaultValue: "방문객 목록")).tag(EventModeTab.visitorList)
-                Text(String(localized: "eventMode.tab.settings", defaultValue: "설정")).tag(EventModeTab.settings)
-            }
-            .pickerStyle(.segmented)
-            .frame(maxWidth: 420)
-
-            Button(role: .destructive) {
-                showExitConfirm = true
-            } label: {
-                Label(String(localized: "eventMode.exit.button", defaultValue: "행사 모드 종료"), systemImage: "xmark.circle.fill")
-            }
-        }
-        .padding(.horizontal)
-        .padding(.vertical, 10)
-        .background(.bar)
-        .onChange(of: tab) { _, newTab in
-            if newTab == .collection {
-                isStaffUnlocked = false
-            }
-        }
+    private var staffNavigation: EventModeStaffNavigation {
+        EventModeStaffNavigation(
+            currentTab: tab,
+            show: { tab = $0 },
+            exit: { showExitConfirm = true }
+        )
     }
 
     private var cornerUnlockTrigger: some View {

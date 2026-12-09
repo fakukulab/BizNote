@@ -175,10 +175,11 @@ struct AdBannerView: View {
     @State private var isLoaded = false
     @State private var isKeyboardVisible = false
     @State private var availableWidth: CGFloat = 0
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
     private var kind: Kind {
-        let isPad = UIDevice.current.userInterfaceIdiom == .pad
-        return isPad && availableWidth >= AdSizeLeaderboard.size.width ? .leaderboard : .banner
+        // Size class (not device idiom) so a window that is resized or unfolded gets the leaderboard.
+        horizontalSizeClass == .regular && availableWidth >= AdSizeLeaderboard.size.width ? .leaderboard : .banner
     }
 
     var body: some View {
@@ -220,10 +221,18 @@ private struct AdBannerRepresentable: UIViewRepresentable {
         Coordinator(isLoaded: $isLoaded)
     }
 
+    /// Takes its presenting view controller from the window it is actually in, so the banner
+    /// works in whichever scene/window it lives in instead of a globally guessed one.
+    private final class WindowBoundBannerView: BannerView {
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            rootViewController = window?.rootViewController
+        }
+    }
+
     func makeUIView(context: Context) -> BannerView {
-        let banner = BannerView(adSize: kind.adSize)
+        let banner = WindowBoundBannerView(adSize: kind.adSize)
         banner.adUnitID = AdService.UnitID.banner
-        banner.rootViewController = AdService.topViewController()
         banner.delegate = context.coordinator
         banner.load(AdService.makeRequest())
         return banner

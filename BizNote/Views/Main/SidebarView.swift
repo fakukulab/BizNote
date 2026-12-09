@@ -9,6 +9,7 @@ struct SidebarView: View {
     @State private var showAddNoteList = false
 
     var body: some View {
+        let counts = noteCounts
         List(selection: $selection) {
             Section(String(localized: "sidebar.smartFolders")) {
                 ForEach(SmartFolder.allCases) { smartFolder in
@@ -29,16 +30,11 @@ struct SidebarView: View {
             }
 
             Section(String(localized: "sidebar.noteList")) {
-                Button {
-                    showAddNoteList = true
-                } label: {
-                    Label(String(localized: "noteList.addNote", defaultValue: "Note"), systemImage: "plus")
-                }
                 ForEach(NoteCategory.allCases) { category in
-                    categoryRow(.builtin(category))
+                    categoryRow(.builtin(category), count: counts[.builtin(category), default: 0])
                 }
                 ForEach(customCategories) { category in
-                    categoryRow(.custom(category))
+                    categoryRow(.custom(category), count: counts[.custom(category), default: 0])
                 }
             }
 
@@ -47,7 +43,18 @@ struct SidebarView: View {
                     .tag(SidebarDestination.settings)
             }
         }
+        .listStyle(.sidebar)
         .navigationTitle("BizNote")
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button(
+                    String(localized: "noteList.addNote", defaultValue: "Note"),
+                    systemImage: "plus"
+                ) {
+                    showAddNoteList = true
+                }
+            }
+        }
         .sheet(isPresented: $showAddNoteList) {
             NavigationStack {
                 NoteCategoryEditor(
@@ -68,23 +75,21 @@ struct SidebarView: View {
     }
 
     @ViewBuilder
-    private func categoryRow(_ category: NoteCategorySelection) -> some View {
+    private func categoryRow(_ category: NoteCategorySelection, count: Int) -> some View {
         Label {
-            HStack {
-                Text(category.localizedName)
-                Spacer()
-                Text(verbatim: "\(count(for: category))")
-                    .foregroundStyle(.secondary)
-                    .font(.caption)
-            }
+            Text(category.localizedName)
         } icon: {
             Image(systemName: category.systemIconName)
                 .foregroundStyle(category.accentColor)
         }
+        .badge(count)
         .tag(SidebarDestination.category(category))
     }
 
-    private func count(for category: NoteCategorySelection) -> Int {
-        allNotes.filter { $0.categorySelection == category }.count
+    /// Note counts per category, computed once per render instead of once per row.
+    private var noteCounts: [NoteCategorySelection: Int] {
+        allNotes.reduce(into: [:]) { counts, note in
+            counts[note.categorySelection, default: 0] += 1
+        }
     }
 }

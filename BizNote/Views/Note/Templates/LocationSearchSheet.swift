@@ -5,7 +5,7 @@ struct LocationSearchSheet: View {
     var onSelect: (String) -> Void
 
     @Environment(\.dismiss) private var dismiss
-    @StateObject private var completer = LocationSearchCompleter()
+    @State private var completer = LocationSearchCompleter()
     @AppStorage("locationSearch.recent") private var recentLocationsData: String = "[]"
     @State private var query: String = ""
     @State private var isResolving: Bool = false
