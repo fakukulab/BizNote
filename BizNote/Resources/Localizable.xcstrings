@@ -486,6 +486,38 @@
         }
       }
     },
+    "businessCard.codeScan" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scan QR or barcode"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "QR·바코드 스캔"
+          }
+        }
+      }
+    },
+    "businessCard.codeScannerUnavailable" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "QR and barcode scanning is unavailable."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "QR·바코드 스캔을 사용할 수 없습니다."
+          }
+        }
+      }
+    },
     "businessCard.company" : {
       "localizations" : {
         "en" : {
@@ -755,6 +787,22 @@
         }
       }
     },
+    "businessCard.paperScan" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scan paper card"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "종이명함 스캔"
+          }
+        }
+      }
+    },
     "businessCard.phone" : {
       "localizations" : {
         "en" : {
@@ -895,6 +943,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "샘플 명함 사용"
+          }
+        }
+      }
+    },
+    "businessCard.unrecognizedContactCode" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Code detected. No supported contact information found."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "코드를 감지했지만 읽을 수 있는 연락처가 없습니다."
           }
         }
       }
@@ -3867,7 +3931,7 @@
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "호스트"
+            "value" : "주최"
           }
         }
       }
@@ -4000,6 +4064,16 @@
         }
       }
     },
+    "exhibitions.image.actions" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "행사 로고 관리"
+          }
+        }
+      }
+    },
     "exhibitions.image.remove" : {
       "localizations" : {
         "en" : {
@@ -4076,7 +4150,7 @@
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "호스트"
+            "value" : "주최"
           }
         }
       }
@@ -5126,6 +5200,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "본문"
+          }
+        }
+      }
+    },
+    "note.editor.textStyle" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "텍스트 스타일"
+          }
+        }
+      }
+    },
+    "note.editor.listStyle" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "목록 스타일"
+          }
+        }
+      }
+    },
+    "note.editor.checklist" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "체크리스트"
           }
         }
       }
@@ -6613,7 +6717,7 @@
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "호스트"
+            "value" : "주최"
           }
         }
       }
@@ -7387,6 +7491,22 @@
         }
       }
     },
+    "workLog.eventDetails" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Event details"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "일정 내용"
+          }
+        }
+      }
+    },
     "workLog.eventEnd" : {
       "localizations" : {
         "en" : {
@@ -7399,6 +7519,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "종료"
+          }
+        }
+      }
+    },
+    "workLog.eventLocation" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Location"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "장소"
           }
         }
       }
