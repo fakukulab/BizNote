@@ -44,7 +44,8 @@ struct ExhibitionDetailView: View {
 
     @State private var draft = ExhibitionPresetDraft()
     @State private var logoItem: PhotosPickerItem?
-    @State private var logoImage: UIImage?
+    @State private var draftLogoImage: UIImage?
+    @State private var didChangeLogo = false
     @State private var showLogoPhotoPicker = false
     @State private var showLogoFileImporter = false
     @State private var showDeleteConfirm = false
@@ -53,12 +54,19 @@ struct ExhibitionDetailView: View {
     var body: some View {
         Form {
             Section {
-                logoEditor
+                HStack(spacing: 12) {
+                    logoEditor
+                    if isEditing {
+                        TextField(String(localized: "exhibitions.name", defaultValue: "Event Name"), text: $draft.name, axis: .vertical)
+                            .font(.headline)
+                    } else {
+                        Text(preset.name.isEmpty ? String(localized: "note.untitled") : preset.name)
+                            .font(.headline)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
 
                 if isEditing {
-                    TextField(String(localized: "exhibitions.name", defaultValue: "Event Name"), text: $draft.name)
-                        .font(.headline)
-
                     HStack {
                         DatePicker("", selection: $draft.startDate, displayedComponents: .date)
                             .labelsHidden()
@@ -73,8 +81,6 @@ struct ExhibitionDetailView: View {
 
                     TextField(String(localized: "exhibitions.venue", defaultValue: "Venue"), text: $draft.venue)
                 } else {
-                    Text(preset.name.isEmpty ? String(localized: "note.untitled") : preset.name)
-                        .font(.headline)
                     Label(preset.dateRangeDescription, systemImage: "calendar")
                         .foregroundStyle(.secondary)
                     if !preset.venue.isEmpty {
@@ -84,8 +90,6 @@ struct ExhibitionDetailView: View {
                 }
             }
 
-            // Same rich text editor as the note memo field (formatting toolbar,
-            // grows with its text, read-only until Edit is pressed).
             Section(String(localized: "exhibitions.introduction", defaultValue: "Event Introduction")) {
                 RichTextEditor(
                     text: isEditing ? $draft.introduction : .constant(preset.introduction),
@@ -93,7 +97,6 @@ struct ExhibitionDetailView: View {
                         ? $draft.introductionRTFData
                         : .constant(ExhibitionRichText.rtf(preset.introductionRTFData, matching: preset.introduction))
                 )
-                .frame(minHeight: editorHeight(for: isEditing ? draft.introduction : preset.introduction, minimumLines: 5) + 44)
             }
             .disabled(!isEditing)
 
@@ -104,7 +107,6 @@ struct ExhibitionDetailView: View {
                         ? $draft.exhibitItemsRTFData
                         : .constant(ExhibitionRichText.rtf(preset.exhibitItemsRTFData, matching: preset.exhibitItems))
                 )
-                .frame(minHeight: editorHeight(for: isEditing ? draft.exhibitItems : preset.exhibitItems, minimumLines: 5) + 44)
             }
             .disabled(!isEditing)
 
@@ -207,18 +209,16 @@ struct ExhibitionDetailView: View {
         }
         .onAppear {
             resetDraft()
-            loadLogo()
         }
         .onChange(of: logoItem) { _, newValue in
             guard isEditing, let newValue else { return }
             Task {
-                if let data = try? await newValue.loadTransferable(type: Data.self),
-                   let image = UIImage(data: data) {
-                    await MainActor.run {
-                        applyLogoImage(image)
-                    }
-                }
+                let data = try? await newValue.loadTransferable(type: Data.self)
+                guard isEditing, logoItem == newValue else { return }
                 logoItem = nil
+                if let data, let image = UIImage(data: data) {
+                    applyLogoImage(image)
+                }
             }
         }
         .photosPicker(isPresented: $showLogoPhotoPicker, selection: $logoItem, matching: .images)
@@ -234,62 +234,55 @@ struct ExhibitionDetailView: View {
     }
 
     private var logoEditor: some View {
-        HStack(spacing: 12) {
-            if isEditing {
-                Menu {
-                    Button {
-                        showLogoPhotoPicker = true
-                    } label: {
-                        Label(String(localized: "template.exhibition.images.fromPhotos", defaultValue: "사진앱에서 선택"), systemImage: "photo.on.rectangle")
-                    }
+        Menu {
+            Button {
+                beginEditing()
+                showLogoPhotoPicker = true
+            } label: {
+                Label(String(localized: "template.exhibition.images.fromPhotos", defaultValue: "사진앱에서 선택"), systemImage: "photo.on.rectangle")
+            }
 
-                    Button {
-                        showLogoFileImporter = true
-                    } label: {
-                        Label(String(localized: "template.exhibition.images.fromFiles", defaultValue: "파일앱에서 선택"), systemImage: "folder")
-                    }
+            Button {
+                beginEditing()
+                showLogoFileImporter = true
+            } label: {
+                Label(String(localized: "template.exhibition.images.fromFiles", defaultValue: "파일앱에서 선택"), systemImage: "folder")
+            }
+
+            if displayedLogo != nil || !(isEditing ? draft.logoImagePath : preset.logoImagePath).isEmpty {
+                Button(role: .destructive) {
+                    beginEditing()
+                    removeDraftLogoIfNeeded()
+                    draft.logoImagePath = ""
+                    draftLogoImage = nil
+                    didChangeLogo = true
                 } label: {
-                    logoThumbnail
-                }
-                .buttonStyle(.plain)
-                .frame(width: 64, height: 64)
-                .clipShape(RoundedRectangle(cornerRadius: 8))
-            } else {
-                logoThumbnail
-                    .frame(width: 64, height: 64)
-                    .clipShape(RoundedRectangle(cornerRadius: 8))
-            }
-
-            if isEditing {
-                VStack(alignment: .leading, spacing: 6) {
-                    if !draft.logoImagePath.isEmpty {
-                        Button(role: .destructive) {
-                            removeDraftLogoIfNeeded()
-                            draft.logoImagePath = ""
-                            logoImage = nil
-                        } label: {
-                            Label(String(localized: "exhibitions.image.remove", defaultValue: "Remove Image"), systemImage: "trash")
-                                .font(.caption)
-                        }
-                    }
+                    Label(String(localized: "exhibitions.image.remove", defaultValue: "Remove Image"), systemImage: "trash")
                 }
             }
+        } label: {
+            ZStack {
+                RoundedRectangle(cornerRadius: 8)
+                    .fill(Color.secondary.opacity(0.1))
+                if let image = displayedLogo {
+                    Image(uiImage: image)
+                        .resizable()
+                        .scaledToFit()
+                } else {
+                    Image(systemName: "photo")
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .frame(width: 64, height: 64)
+            .clipShape(RoundedRectangle(cornerRadius: 8))
         }
+        .buttonStyle(.borderless)
+        .accessibilityLabel(String(localized: "exhibitions.image.actions", defaultValue: "Event logo actions"))
     }
 
-    private var logoThumbnail: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: 8)
-                .fill(Color.secondary.opacity(0.1))
-            if let logoImage {
-                Image(uiImage: logoImage)
-                    .resizable()
-                    .scaledToFill()
-            } else {
-                Image(systemName: "photo")
-                    .foregroundStyle(.secondary)
-            }
-        }
+    private var displayedLogo: UIImage? {
+        if isEditing && didChangeLogo { return draftLogoImage }
+        return ExhibitionLogoStorage.image(for: preset)
     }
 
     private var homepageURL: URL? {
@@ -307,12 +300,8 @@ struct ExhibitionDetailView: View {
         return URL(string: "tel://\(digits)")
     }
 
-    private func editorHeight(for text: String, minimumLines: Int) -> CGFloat {
-        let lineCount = max(minimumLines, text.split(separator: "\n", omittingEmptySubsequences: false).count)
-        return CGFloat(lineCount) * 22 + 24
-    }
-
     private func beginEditing() {
+        guard !isEditing else { return }
         resetDraft()
         isEditing = true
     }
@@ -337,8 +326,8 @@ struct ExhibitionDetailView: View {
         preset.supervisor = draft.supervisor
         preset.contact = draft.contact
         preset.homepage = draft.homepage
-        preset.logoImagePath = draft.logoImagePath
-        if oldLogoPath != draft.logoImagePath {
+        if didChangeLogo {
+            preset.logoImagePath = draft.logoImagePath
             preset.logoImageData = ExhibitionLogoStorage.data(path: draft.logoImagePath)
             ExhibitionLogoStorage.remove(path: oldLogoPath)
         }
@@ -351,7 +340,8 @@ struct ExhibitionDetailView: View {
         guard let savedPath = ExhibitionLogoStorage.save(image, id: UUID()) else { return }
         removeDraftLogoIfNeeded()
         draft.logoImagePath = savedPath
-        logoImage = image
+        draftLogoImage = image
+        didChangeLogo = true
     }
 
     private func removeDraftLogoIfNeeded() {
@@ -362,15 +352,9 @@ struct ExhibitionDetailView: View {
 
     private func resetDraft() {
         draft = ExhibitionPresetDraft(preset: preset)
-        loadLogo()
-    }
-
-    private func loadLogo() {
-        if isEditing && draft.logoImagePath != preset.logoImagePath {
-            logoImage = ExhibitionLogoStorage.load(path: draft.logoImagePath)
-        } else {
-            logoImage = ExhibitionLogoStorage.image(for: preset)
-        }
+        logoItem = nil
+        draftLogoImage = nil
+        didChangeLogo = false
     }
 }
 

@@ -815,10 +815,6 @@ struct ExhibitionPresetEditor: View {
     @State private var homepage: String = ""
     @State private var showLocationSearch = false
 
-    private func editorHeight(for text: String, minimumLines: Int = 2) -> CGFloat {
-        let lineCount = max(minimumLines, text.split(separator: "\n", omittingEmptySubsequences: false).count)
-        return CGFloat(lineCount) * 22 + 24
-    }
 
     var body: some View {
         Form {
@@ -849,11 +845,9 @@ struct ExhibitionPresetEditor: View {
             // Same rich text editor as the note memo field.
             Section(String(localized: "exhibitions.introduction", defaultValue: "Event Introduction")) {
                 RichTextEditor(text: $introduction, rtfData: $introductionRTFData)
-                    .frame(minHeight: editorHeight(for: introduction, minimumLines: 5) + 44)
             }
             Section(String(localized: "exhibitions.exhibitItems", defaultValue: "Exhibit Items")) {
                 RichTextEditor(text: $exhibitItems, rtfData: $exhibitItemsRTFData)
-                    .frame(minHeight: editorHeight(for: exhibitItems, minimumLines: 5) + 44)
             }
             Section(String(localized: "exhibitionPreset.organizer")) {
                 TextField(String(localized: "exhibitionPreset.organizer"), text: $organizer)

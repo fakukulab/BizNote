@@ -2,9 +2,9 @@ import SwiftUI
 import UIKit
 
 struct RichTextEditor: UIViewRepresentable {
+    @Environment(\.isEnabled) private var isEnabled
     @Binding var text: String
     @Binding var rtfData: String
-    var expandsToFit = false
 
     func makeUIView(context: Context) -> EditorContainerView {
         let textView = UITextView()
@@ -12,30 +12,37 @@ struct RichTextEditor: UIViewRepresentable {
         textView.font = .preferredFont(forTextStyle: .body)
         textView.adjustsFontForContentSizeCategory = true
         textView.backgroundColor = .clear
-        textView.isScrollEnabled = !expandsToFit
+        textView.isScrollEnabled = false
+        textView.isEditable = isEnabled
+        textView.isSelectable = isEnabled
         textView.allowsEditingTextAttributes = true
         textView.textContainerInset = UIEdgeInsets(top: 10, left: 0, bottom: 10, right: 0)
         context.coordinator.textView = textView
         textView.attributedText = attributedText()
-        return EditorContainerView(toolbar: context.coordinator.makeToolbar(), textView: textView)
+        let container = EditorContainerView(toolbar: context.coordinator.makeToolbar(), textView: textView)
+        container.setEditingEnabled(isEnabled)
+        return container
     }
 
     func updateUIView(_ container: EditorContainerView, context: Context) {
         context.coordinator.parent = self
+        container.setEditingEnabled(isEnabled)
         let textView = container.textView
         guard !context.coordinator.isUpdatingFromView else { return }
 
-        if textView.text != text, !textView.isFirstResponder {
+        if (!isEnabled || textView.text != text), !textView.isFirstResponder {
             textView.attributedText = attributedText()
         }
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, uiView: EditorContainerView, context: Context) -> CGSize? {
-        guard expandsToFit, let width = proposal.width else { return nil }
+        guard let width = proposal.width, width > 0 else { return nil }
         let editor = uiView.textView
         let fitting = editor.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude))
-        let minimum = (editor.font ?? UIFont.preferredFont(forTextStyle: .body)).lineHeight * 5 + 20
-        return CGSize(width: width, height: 44 + ceil(max(minimum, fitting.height)))
+        let lineHeight = (editor.font ?? UIFont.preferredFont(forTextStyle: .body)).lineHeight
+        let minimum = lineHeight * (isEnabled ? 5 : 1) + 20
+        let toolbarHeight = isEnabled ? EditorContainerView.toolbarHeight : 0
+        return CGSize(width: width, height: toolbarHeight + ceil(max(minimum, fitting.height)))
     }
 
     func makeCoordinator() -> Coordinator {
@@ -59,9 +66,14 @@ struct RichTextEditor: UIViewRepresentable {
     }
 
     final class EditorContainerView: UIView {
-        let textView: UITextView
+        static let toolbarHeight: CGFloat = 36
 
-        init(toolbar: UIToolbar, textView: UITextView) {
+        let textView: UITextView
+        private let toolbar: UIView
+        private var toolbarHeightConstraint: NSLayoutConstraint!
+
+        init(toolbar: UIView, textView: UITextView) {
+            self.toolbar = toolbar
             self.textView = textView
             super.init(frame: .zero)
 
@@ -73,16 +85,24 @@ struct RichTextEditor: UIViewRepresentable {
             addSubview(toolbar)
             addSubview(textView)
 
+            toolbarHeightConstraint = toolbar.heightAnchor.constraint(equalToConstant: Self.toolbarHeight)
             NSLayoutConstraint.activate([
                 toolbar.topAnchor.constraint(equalTo: topAnchor),
                 toolbar.leadingAnchor.constraint(equalTo: leadingAnchor),
                 toolbar.trailingAnchor.constraint(equalTo: trailingAnchor),
-                toolbar.heightAnchor.constraint(equalToConstant: 44),
+                toolbarHeightConstraint,
                 textView.topAnchor.constraint(equalTo: toolbar.bottomAnchor),
                 textView.leadingAnchor.constraint(equalTo: leadingAnchor),
                 textView.trailingAnchor.constraint(equalTo: trailingAnchor),
                 textView.bottomAnchor.constraint(equalTo: bottomAnchor)
             ])
+        }
+
+        func setEditingEnabled(_ isEnabled: Bool) {
+            toolbar.isHidden = !isEnabled
+            toolbarHeightConstraint.constant = isEnabled ? Self.toolbarHeight : 0
+            textView.isEditable = isEnabled
+            textView.isSelectable = isEnabled
         }
 
         @available(*, unavailable)
@@ -100,40 +120,66 @@ struct RichTextEditor: UIViewRepresentable {
             self.parent = parent
         }
 
-        func makeToolbar() -> UIToolbar {
-            let toolbar = UIToolbar()
-            let formatButton = UIBarButtonItem(
-                image: UIImage(systemName: "textformat"),
-                style: .plain,
-                target: nil,
-                action: nil
-            )
-            formatButton.menu = makeFormatMenu()
+        func makeToolbar() -> UIView {
+            let styles = toolbarButton("textformat.size", label: String(localized: "note.editor.textStyle", defaultValue: "Text Style"))
+            styles.menu = makeFormatMenu()
+            styles.showsMenuAsPrimaryAction = true
 
-            let listButton = UIBarButtonItem(
-                image: UIImage(systemName: "list.bullet.rectangle"),
-                style: .plain,
-                target: nil,
-                action: nil
-            )
-            listButton.menu = makeListMenu()
+            let lists = toolbarButton("list.bullet", label: String(localized: "note.editor.listStyle", defaultValue: "List Style"))
+            lists.menu = makeListMenu()
+            lists.showsMenuAsPrimaryAction = true
 
-            toolbar.items = [
-                formatButton,
-                listButton,
-                UIBarButtonItem(
-                    image: UIImage(systemName: "checklist"),
-                    style: .plain,
-                    target: self,
-                    action: #selector(insertChecklist)
-                ),
-                UIBarButtonItem.flexibleSpace(),
-                UIBarButtonItem(systemItem: .done, primaryAction: UIAction { [weak self] _ in
+            let buttons = [
+                toolbarButton("bold", label: String(localized: "note.editor.bold", defaultValue: "Bold")) { [weak self] in
+                    self?.toggleFontTrait(.traitBold)
+                },
+                toolbarButton("italic", label: String(localized: "note.editor.italic", defaultValue: "Italic")) { [weak self] in
+                    self?.toggleFontTrait(.traitItalic)
+                },
+                toolbarButton("underline", label: String(localized: "note.editor.underline", defaultValue: "Underline")) { [weak self] in
+                    self?.toggleAttribute(.underlineStyle, value: NSUnderlineStyle.single.rawValue)
+                },
+                toolbarButton("strikethrough", label: String(localized: "note.editor.strikethrough", defaultValue: "Strikethrough")) { [weak self] in
+                    self?.toggleAttribute(.strikethroughStyle, value: NSUnderlineStyle.single.rawValue)
+                },
+                styles,
+                lists,
+                toolbarButton("checklist", label: String(localized: "note.editor.checklist", defaultValue: "Checklist")) { [weak self] in
+                    self?.insertLinePrefix("☐ ")
+                },
+                toolbarButton("keyboard.chevron.compact.down", label: String(localized: "action.done")) { [weak self] in
                     self?.textView?.resignFirstResponder()
-                })
+                }
             ]
-            toolbar.sizeToFit()
-            return toolbar
+
+            let stack = UIStackView(arrangedSubviews: buttons)
+            stack.spacing = 2
+            stack.translatesAutoresizingMaskIntoConstraints = false
+
+            let scrollView = UIScrollView()
+            scrollView.showsHorizontalScrollIndicator = false
+            scrollView.addSubview(stack)
+            NSLayoutConstraint.activate([
+                stack.leadingAnchor.constraint(equalTo: scrollView.contentLayoutGuide.leadingAnchor),
+                stack.trailingAnchor.constraint(equalTo: scrollView.contentLayoutGuide.trailingAnchor),
+                stack.topAnchor.constraint(equalTo: scrollView.contentLayoutGuide.topAnchor),
+                stack.bottomAnchor.constraint(equalTo: scrollView.contentLayoutGuide.bottomAnchor),
+                stack.heightAnchor.constraint(equalTo: scrollView.frameLayoutGuide.heightAnchor)
+            ])
+            return scrollView
+        }
+
+        private func toolbarButton(_ symbol: String, label: String, action: (() -> Void)? = nil) -> UIButton {
+            let button = UIButton(type: .system)
+            let configuration = UIImage.SymbolConfiguration(pointSize: 15, weight: .medium)
+            button.setImage(UIImage(systemName: symbol, withConfiguration: configuration), for: .normal)
+            button.tintColor = .label
+            button.accessibilityLabel = label
+            button.widthAnchor.constraint(equalToConstant: 34).isActive = true
+            if let action {
+                button.addAction(UIAction { _ in action() }, for: .touchUpInside)
+            }
+            return button
         }
 
         func textViewDidChange(_ textView: UITextView) {
@@ -153,21 +199,7 @@ struct RichTextEditor: UIViewRepresentable {
                 },
                 UIAction(title: String(localized: "note.editor.body", defaultValue: "Body")) { [weak self] _ in
                     self?.applyTextStyle(.body)
-                },
-                UIMenu(options: .displayInline, children: [
-                    UIAction(title: String(localized: "note.editor.bold", defaultValue: "Bold"), image: UIImage(systemName: "bold")) { [weak self] _ in
-                        self?.toggleFontTrait(.traitBold)
-                    },
-                    UIAction(title: String(localized: "note.editor.italic", defaultValue: "Italic"), image: UIImage(systemName: "italic")) { [weak self] _ in
-                        self?.toggleFontTrait(.traitItalic)
-                    },
-                    UIAction(title: String(localized: "note.editor.underline", defaultValue: "Underline"), image: UIImage(systemName: "underline")) { [weak self] _ in
-                        self?.toggleAttribute(.underlineStyle, value: NSUnderlineStyle.single.rawValue)
-                    },
-                    UIAction(title: String(localized: "note.editor.strikethrough", defaultValue: "Strikethrough"), image: UIImage(systemName: "strikethrough")) { [weak self] _ in
-                        self?.toggleAttribute(.strikethroughStyle, value: NSUnderlineStyle.single.rawValue)
-                    }
-                ])
+                }
             ])
         }
 
@@ -244,10 +276,6 @@ struct RichTextEditor: UIViewRepresentable {
             persist(textView)
         }
 
-        @objc private func insertChecklist() {
-            insertLinePrefix("☐ ")
-        }
-
         private func insertNumberedListPrefix() {
             guard let textView else { return }
             let lineNumber = currentLineNumber(in: textView) + 1
@@ -296,10 +324,8 @@ struct RichTextEditor: UIViewRepresentable {
                 parent.rtfData = data.base64EncodedString()
             }
             isUpdatingFromView = false
-            if parent.expandsToFit {
-                textView.invalidateIntrinsicContentSize()
-                textView.superview?.invalidateIntrinsicContentSize()
-            }
+            textView.invalidateIntrinsicContentSize()
+            textView.superview?.invalidateIntrinsicContentSize()
         }
     }
 }

@@ -68,8 +68,7 @@ struct NoteDetailView: View {
                         get: { note.content },
                         set: { note.content = $0; touch() }
                     ),
-                    rtfData: memoRTFBinding,
-                    expandsToFit: true
+                    rtfData: memoRTFBinding
                 )
             }
             .disabled(!isEditing)

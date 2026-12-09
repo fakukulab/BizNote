@@ -51,7 +51,7 @@ struct EventModeContainerView: View {
                 tab = .visitorList
             }
         }
-        .confirmationDialog(
+        .alert(
             String(localized: "eventMode.exit.title", defaultValue: "행사 모드를 종료할까요?"),
             isPresented: $showExitConfirm
         ) {

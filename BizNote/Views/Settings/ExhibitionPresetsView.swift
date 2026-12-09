@@ -170,17 +170,12 @@ struct ExhibitionPresetsView: View {
                 Text(preset.name.isEmpty ? String(localized: "note.untitled") : preset.name)
                     .font(.headline)
                     .foregroundStyle(.primary)
-                HStack(spacing: 12) {
-                    Label(preset.dateRangeDescription, systemImage: "calendar")
-                    if !preset.venue.isEmpty {
-                        Label(preset.venue, systemImage: "mappin.and.ellipse")
-                    }
-                }
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                if !preset.organizer.isEmpty {
-                    Text(preset.organizer)
-                        .font(.caption2)
+                Text(preset.dateRangeDescription)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                if !preset.venue.isEmpty {
+                    Text(preset.venue)
+                        .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }
             }
@@ -192,8 +187,8 @@ struct ExhibitionPresetsView: View {
         if let image = ExhibitionLogoStorage.image(for: preset) {
             Image(uiImage: image)
                 .resizable()
-                .scaledToFill()
-                .frame(width: 40, height: 40)
+                .scaledToFit()
+                .frame(width: 64, height: 64)
                 .clipShape(RoundedRectangle(cornerRadius: 6))
         }
     }
