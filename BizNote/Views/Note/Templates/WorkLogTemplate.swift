@@ -173,7 +173,7 @@ struct WorkLogTemplateSection: View {
                 Button {
                     openEvent(entry)
                 } label: {
-                    WorkLogEventSummary(entry: entry, fallbackDate: data.date)
+                    WorkLogEventSummary(entry: entry)
                 }
                 .disabled(isSyncingEvent)
                 .swipeActions(edge: .trailing, allowsFullSwipe: false) {
@@ -357,48 +357,62 @@ private struct WorkLogStatusPicker: UIViewRepresentable {
     }
 }
 
+/// One line per event: title, time (hours and minutes only), place, then notes. The title
+/// keeps priority and the rest truncates; VoiceOver reads the full text.
 private struct WorkLogEventSummary: View {
     let entry: WorkLogTemplateData.MajorEvent
-    let fallbackDate: Date
 
     var body: some View {
-        Label {
-            VStack(alignment: .leading, spacing: 5) {
-                Text(entry.title.isEmpty ? String(localized: "workLog.majorEvent") : entry.title)
-                    .font(.headline)
-                    .foregroundStyle(.primary)
-
-                VStack(alignment: .leading, spacing: 4) {
-                    if let start = entry.startDate {
-                        LabeledContent("workLog.eventStart") {
-                            Text(start, format: .dateTime.year().month().day().hour().minute())
-                        }
-                    }
-                    if let end = entry.endDate {
-                        LabeledContent("workLog.eventEnd") {
-                            Text(end, format: .dateTime.year().month().day().hour().minute())
-                        }
-                    }
-                    if entry.startDate == nil && entry.endDate == nil {
-                        Text(fallbackDate, format: .dateTime.year().month().day())
-                    }
-                    if let location = entry.location, !location.isEmpty {
-                        Label(location, systemImage: "mappin")
-                    }
-                    if let details = entry.details, !details.isEmpty {
-                        Text(details)
-                    }
-                }
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-            }
-            .multilineTextAlignment(.leading)
-            .fixedSize(horizontal: false, vertical: true)
-            .padding(.vertical, 4)
-        } icon: {
+        HStack(spacing: 8) {
             Image(systemName: "calendar")
+                .foregroundStyle(.tint)
+            Text(title)
+                .foregroundStyle(.primary)
+                .layoutPriority(2)
+            if let time {
+                Text(time)
+                    .monospacedDigit()
+                    .layoutPriority(1)
+            }
+            if let location = trimmed(entry.location) {
+                Label(location, systemImage: "mappin")
+                    .labelStyle(.titleAndIcon)
+            }
+            if let details = trimmed(entry.details) {
+                Text(details)
+            }
+            Spacer(minLength: 0)
         }
+        .font(.subheadline)
+        .foregroundStyle(.secondary)
+        .lineLimit(1)
+        .truncationMode(.tail)
+        .padding(.vertical, 2)
         .accessibilityElement(children: .combine)
+    }
+
+    private var title: String {
+        entry.title.isEmpty ? String(localized: "workLog.majorEvent") : entry.title
+    }
+
+    private var time: String? {
+        let format = Date.FormatStyle(date: .omitted, time: .shortened)
+        switch (entry.startDate, entry.endDate) {
+        case let (start?, end?) where end != start:
+            return "\(start.formatted(format)) – \(end.formatted(format))"
+        case let (start?, _):
+            return start.formatted(format)
+        case let (nil, end?):
+            return end.formatted(format)
+        default:
+            return nil
+        }
+    }
+
+    private func trimmed(_ text: String?) -> String? {
+        let value = text?.trimmingCharacters(in: .whitespacesAndNewlines)
+            .components(separatedBy: .newlines).first ?? ""
+        return value.isEmpty ? nil : value
     }
 }
 

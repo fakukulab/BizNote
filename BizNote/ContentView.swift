@@ -91,7 +91,12 @@ struct ContentView: View {
                 NoteDetailView(note: note)
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) {
-                            Button(String(localized: "action.close")) { linkedNote = nil }
+                            Button {
+                                linkedNote = nil
+                            } label: {
+                                Image(systemName: "xmark")
+                            }
+                            .accessibilityLabel(String(localized: "action.close", defaultValue: "닫기"))
                         }
                     }
             }
