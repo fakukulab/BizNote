@@ -3534,8 +3534,8 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "If you don’t set a PIN, press and hold the top-right corner of the Collection Screen to go directly to the staff screen."
+            "state" : "translated",
+            "value" : "If you don’t set a PIN, tap the info icon (ⓘ) in the top-right corner of the Collection Screen to go directly to the staff screen."
           }
         },
         "ko" : {
