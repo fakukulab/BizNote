@@ -1,5 +1,6 @@
 import EventKit
 import Foundation
+import SwiftData
 
 @MainActor
 final class CalendarReminderSyncService {
@@ -16,6 +17,8 @@ final class CalendarReminderSyncService {
     private let defaults = UserDefaults.standard
     private let calendarIdentifierKey = "integration.selectedEventCalendarIdentifier"
     private let reminderListIdentifierKey = "integration.selectedReminderListIdentifier"
+    private var workLogReminderIDs: [UUID: String] = [:]
+    private var workLogReminderQueue: Task<Void, Never>?
 
     private init() {}
 
@@ -178,6 +181,127 @@ final class CalendarReminderSyncService {
         return nil
     }
 
+    /// Work log tasks that are still open are copied into each new day's log as new items,
+    /// so they are matched by task name instead of by item: each task has one reminder, and it
+    /// shows the state from the most recent work log. Older logs never overwrite a newer state,
+    /// and copies made by older versions of the app are removed.
+    func syncWorkLogReminder(
+        itemID: UUID,
+        task: String,
+        statusText: String,
+        logDate: Date,
+        isCompleted: Bool,
+        existingIdentifier: String?
+    ) async -> String? {
+        let title = task.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !title.isEmpty,
+              defaults.bool(forKey: "integration.syncTasksWithReminders"),
+              await hasReminderAccess(requestIfNeeded: true),
+              let list = selectedCalendar(for: .reminder, identifierKey: reminderListIdentifierKey),
+              let url = workLogReminderURL(for: title) else {
+            return existingIdentifier
+        }
+
+        // Saves from one note can overlap (one per keystroke); run them one at a time so the
+        // second one sees the reminder the first one created.
+        let previous = workLogReminderQueue
+        let current = Task { @MainActor () -> String? in
+            await previous?.value
+            return await self.applyWorkLogReminder(
+                itemID: itemID, title: title, statusText: statusText, logDate: logDate,
+                isCompleted: isCompleted, existingIdentifier: existingIdentifier, list: list, url: url
+            )
+        }
+        workLogReminderQueue = Task { _ = await current.value }
+        return await current.value
+    }
+
+    private func applyWorkLogReminder(
+        itemID: UUID,
+        title: String,
+        statusText: String,
+        logDate: Date,
+        isCompleted: Bool,
+        existingIdentifier: String?,
+        list: EKCalendar,
+        url: URL
+    ) async -> String? {
+        let knownIdentifier = workLogReminderIDs[itemID] ?? existingIdentifier
+        let existing = knownIdentifier.flatMap { eventStore.calendarItem(withIdentifier: $0) as? EKReminder }
+        let matches = await workLogReminderIdentifiers(in: list, url: url)
+            .compactMap { eventStore.calendarItem(withIdentifier: $0) as? EKReminder }
+
+        let reminder: EKReminder
+        if let newest = matches.max(by: { reminderDueDate($0) < reminderDueDate($1) }) {
+            reminder = newest
+        } else if let existing, reminderDueDate(existing) <= logDate {
+            // The task was renamed, or this is a reminder made before task matching existed.
+            reminder = existing
+        } else {
+            reminder = EKReminder(eventStore: eventStore)
+        }
+
+        var duplicates = matches.filter { $0 !== reminder }
+        if let existing, existing !== reminder, existing.url == nil || existing.url == url,
+           !duplicates.contains(where: { $0 === existing }) {
+            duplicates.append(existing)
+        }
+
+        let isNew = reminder.calendar == nil
+        if isNew || reminderDueDate(reminder) <= logDate {
+            reminder.calendar = list
+            reminder.title = title
+            reminder.notes = statusText
+            reminder.dueDateComponents = Calendar.current.dateComponents(
+                [.year, .month, .day, .hour, .minute], from: logDate
+            )
+            reminder.isCompleted = isCompleted
+            reminder.url = url
+        }
+
+        do {
+            if reminder.hasChanges {
+                try eventStore.save(reminder, commit: false)
+            }
+            for duplicate in duplicates {
+                try eventStore.remove(duplicate, commit: false)
+            }
+            try eventStore.commit()
+            workLogReminderIDs[itemID] = reminder.calendarItemIdentifier
+            return reminder.calendarItemIdentifier
+        } catch {
+            eventStore.reset()
+            return existingIdentifier
+        }
+    }
+
+    private func workLogReminderIdentifiers(in list: EKCalendar, url: URL) async -> [String] {
+        let predicate = eventStore.predicateForReminders(in: [list])
+        return await withCheckedContinuation { continuation in
+            eventStore.fetchReminders(matching: predicate) { reminders in
+                let identifiers = (reminders ?? [])
+                    .filter { $0.url == url }
+                    .map(\.calendarItemIdentifier)
+                continuation.resume(returning: identifiers)
+            }
+        }
+    }
+
+    private func reminderDueDate(_ reminder: EKReminder) -> Date {
+        reminder.dueDateComponents.flatMap { Calendar.current.date(from: $0) } ?? .distantPast
+    }
+
+    /// Identifies a work log task by its name, ignoring case and extra spaces.
+    private func workLogReminderURL(for title: String) -> URL? {
+        let key = WorkLogLink.taskKey(title)
+        var components = URLComponents()
+        components.scheme = "biznote"
+        components.host = "work-log"
+        components.path = "/task"
+        components.queryItems = [URLQueryItem(name: "name", value: key)]
+        return components.url
+    }
+
     func syncReminder(
         title: String,
         detail: String,
@@ -301,5 +425,46 @@ final class CalendarReminderSyncService {
         ]
         .compactMap { $0 }
         .joined(separator: "\n")
+    }
+}
+
+/// Opens the work log a calendar event or reminder link points to. Links look like
+/// `biznote://work-log/<note>/<event>` (iPhone/iPad), `biznote://work-log/event/<event>`
+/// (Mac) or `biznote://work-log/task?name=<task>` (reminders).
+enum WorkLogLink {
+    @MainActor
+    static func note(for url: URL, in context: ModelContext) -> Note? {
+        guard url.scheme == "biznote", url.host == "work-log" else { return nil }
+        let category = NoteCategory.workLog.rawValue
+        let descriptor = FetchDescriptor<Note>(predicate: #Predicate { $0.categoryRaw == category })
+        guard let notes = try? context.fetch(descriptor) else { return nil }
+        let logs = notes.compactMap { note in workLog(of: note).map { (note: note, data: $0) } }
+            .sorted { $0.data.date > $1.data.date }
+
+        let parts = url.pathComponents.filter { $0 != "/" }
+        if parts.first == "task" {
+            let name = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+                .queryItems?.first { $0.name == "name" }?.value ?? ""
+            guard !name.isEmpty else { return nil }
+            return logs.first { log in log.data.workItems.contains { taskKey($0.task) == name } }?.note
+        }
+        if parts.count == 2, let noteID = UUID(uuidString: parts[0]),
+           let note = notes.first(where: { $0.id == noteID }) {
+            return note
+        }
+        guard let eventID = parts.last.flatMap(UUID.init(uuidString:)) else { return nil }
+        return logs.first { log in log.data.majorEvents.contains { $0.id == eventID } }?.note
+    }
+
+    /// A task's name compared without case or extra spaces.
+    static func taskKey(_ task: String) -> String {
+        task.lowercased()
+            .components(separatedBy: .whitespacesAndNewlines)
+            .filter { !$0.isEmpty }
+            .joined(separator: " ")
+    }
+
+    private static func workLog(of note: Note) -> WorkLogTemplateData? {
+        TemplateCoder.decode(WorkLogTemplateData.self, from: note.templateData)
     }
 }

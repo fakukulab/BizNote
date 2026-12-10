@@ -36,7 +36,9 @@ enum SidebarDestination: Hashable {
 
 struct ContentView: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.modelContext) private var context
 
+    @State private var linkedNote: Note?
     @State private var sidebarSelection: SidebarDestination? = .smartFolder(.allNotes)
     @State private var viewportSize: CGSize = .zero
     @State private var showEventMode = false
@@ -75,6 +77,21 @@ struct ContentView: View {
         }
         .fullScreenCover(isPresented: $showEventMode) {
             EventModeRootView()
+        }
+        // A work log opened from a Calendar or Reminders link is shown on top of whichever
+        // layout is current, so it works the same on iPhone and iPad.
+        .onOpenURL { url in
+            linkedNote = WorkLogLink.note(for: url, in: context)
+        }
+        .sheet(item: $linkedNote) { note in
+            NavigationStack {
+                NoteDetailView(note: note)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button(String(localized: "action.close")) { linkedNote = nil }
+                        }
+                    }
+            }
         }
     }
 
