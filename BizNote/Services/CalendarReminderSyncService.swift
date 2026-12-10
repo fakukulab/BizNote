@@ -161,6 +161,48 @@ final class CalendarReminderSyncService {
         }
     }
 
+    struct WorkLogCalendarEvent: Identifiable, Equatable {
+        let id: String
+        let title: String
+        let start: Date
+        let end: Date
+        let isAllDay: Bool
+        let location: String?
+        let notes: String?
+    }
+
+    /// Events entered directly in Calendar on a work log's day, from every calendar the person
+    /// can edit (subscribed calendars such as holidays are left out). Events BizNote made for
+    /// work logs are skipped: they are already listed from the work log itself.
+    func calendarEvents(forWorkLogDate date: Date) -> [WorkLogCalendarEvent] {
+        guard defaults.bool(forKey: Self.workLogCalendarSyncKey) else { return [] }
+        switch EKEventStore.authorizationStatus(for: .event) {
+        case .fullAccess, .authorized:
+            break
+        default:
+            return []
+        }
+        let calendars = eventStore.calendars(for: .event).filter(\.allowsContentModifications)
+        guard !calendars.isEmpty else { return [] }
+        let start = Calendar.current.startOfDay(for: date)
+        let predicate = eventStore.predicateForEvents(withStart: start, end: allDayEndDate(for: date),
+                                                     calendars: calendars)
+        return eventStore.events(matching: predicate)
+            .filter { !Self.isWorkLogEvent($0) }
+            .sorted { $0.compareStartDate(with: $1) == .orderedAscending }
+            .map { event in
+                WorkLogCalendarEvent(
+                    id: "\(event.calendarItemIdentifier)-\(event.startDate.timeIntervalSinceReferenceDate)",
+                    title: event.title ?? "", start: event.startDate, end: event.endDate,
+                    isAllDay: event.isAllDay, location: event.location, notes: event.notes
+                )
+            }
+    }
+
+    private static func isWorkLogEvent(_ event: EKEvent) -> Bool {
+        event.url?.scheme == "biznote" && event.url?.host == "work-log"
+    }
+
     private func workLogEventURL(_ entryID: UUID, noteID: UUID) -> URL {
         URL(string: "biznote://work-log/\(noteID.uuidString)/\(entryID.uuidString)")!
     }

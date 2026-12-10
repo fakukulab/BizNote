@@ -7748,6 +7748,22 @@
         }
       }
     },
+    "workLog.event.allDay" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All day"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "종일"
+          }
+        }
+      }
+    },
     "workLog.eventDetails" : {
       "localizations" : {
         "en" : {

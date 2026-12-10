@@ -15,6 +15,7 @@ struct WorkLogTemplateSection: View {
     @State private var isSyncingEvent = false
     @State private var showCalendarError = false
     @State private var eventSaveFailed = false
+    @State private var calendarEvents: [CalendarReminderSyncService.WorkLogCalendarEvent] = []
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.isReadyForSheetPresentation) private var isReadyForSheetPresentation
@@ -132,7 +133,10 @@ struct WorkLogTemplateSection: View {
             if scenePhase == .active { refreshCalendarEvents() }
         }
         .onChange(of: syncWorkLogEventsWithCalendar) { _, enabled in
-            if enabled { refreshCalendarEvents() }
+            if enabled { refreshCalendarEvents() } else { calendarEvents = [] }
+        }
+        .onChange(of: data.date) { _, _ in
+            loadCalendarEvents()
         }
         .onReceive(NotificationCenter.default.publisher(for: .EKEventStoreChanged)) { _ in
             if scenePhase == .active { refreshCalendarEvents() }
@@ -185,6 +189,17 @@ struct WorkLogTemplateSection: View {
                 }
             }
 
+            // Events entered directly in Calendar on this day; edit them in Calendar.
+            ForEach(calendarEvents) { event in
+                WorkLogEventSummary(
+                    entry: .init(title: event.title, location: event.location, details: event.notes,
+                                 startDate: event.isAllDay ? nil : event.start,
+                                 endDate: event.isAllDay ? nil : event.end),
+                    systemImage: "calendar.badge.clock",
+                    isAllDay: event.isAllDay
+                )
+            }
+
             Button {
                 let calendar = Calendar.current
                 let start = calendar.date(bySettingHour: 9, minute: 0, second: 0, of: data.date) ?? data.date
@@ -212,7 +227,15 @@ struct WorkLogTemplateSection: View {
         }
     }
 
+    private func loadCalendarEvents() {
+        let events = CalendarReminderSyncService.shared.calendarEvents(forWorkLogDate: data.date)
+        if events != calendarEvents {
+            calendarEvents = events
+        }
+    }
+
     private func refreshCalendarEvents() {
+        loadCalendarEvents()
         guard !isSyncingEvent, eventDraft == nil, pendingEventDraft == nil else { return }
         let refreshed = CalendarReminderSyncService.shared.refreshWorkLogEvents(data.majorEvents, in: note.id)
         if refreshed != data.majorEvents {
@@ -362,10 +385,12 @@ private struct WorkLogStatusPicker: UIViewRepresentable {
 /// keeps priority and the rest truncates; VoiceOver reads the full text.
 private struct WorkLogEventSummary: View {
     let entry: WorkLogTemplateData.MajorEvent
+    var systemImage = "calendar"
+    var isAllDay = false
 
     var body: some View {
         HStack(spacing: 8) {
-            Image(systemName: "calendar")
+            Image(systemName: systemImage)
                 .foregroundStyle(.tint)
             Text(title)
                 .foregroundStyle(.primary)
@@ -411,7 +436,7 @@ private struct WorkLogEventSummary: View {
         case let (nil, end?):
             return end.formatted(format)
         default:
-            return nil
+            return isAllDay ? String(localized: "workLog.event.allDay", defaultValue: "종일") : nil
         }
     }
 
