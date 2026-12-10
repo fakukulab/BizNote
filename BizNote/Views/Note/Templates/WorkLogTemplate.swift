@@ -357,7 +357,8 @@ private struct WorkLogStatusPicker: UIViewRepresentable {
     }
 }
 
-/// One line per event: title, time (hours and minutes only), place, then notes. The title
+/// One line per event: title, time (with month and day only when it runs into another day),
+/// place, then notes. The title
 /// keeps priority and the rest truncates; VoiceOver reads the full text.
 private struct WorkLogEventSummary: View {
     let entry: WorkLogTemplateData.MajorEvent
@@ -399,6 +400,11 @@ private struct WorkLogEventSummary: View {
         let format = Date.FormatStyle(date: .omitted, time: .shortened)
         switch (entry.startDate, entry.endDate) {
         case let (start?, end?) where end != start:
+            guard Calendar.current.isDate(start, inSameDayAs: end) else {
+                // Runs into another day: month and day (no year) on both ends.
+                let withDay = Date.FormatStyle().month(.abbreviated).day().hour().minute()
+                return "\(start.formatted(withDay)) – \(end.formatted(withDay))"
+            }
             return "\(start.formatted(format)) – \(end.formatted(format))"
         case let (start?, _):
             return start.formatted(format)
