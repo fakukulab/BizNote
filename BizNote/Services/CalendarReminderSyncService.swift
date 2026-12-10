@@ -17,8 +17,8 @@ final class CalendarReminderSyncService {
     private let defaults = UserDefaults.standard
     private let calendarIdentifierKey = "integration.selectedEventCalendarIdentifier"
     private let reminderListIdentifierKey = "integration.selectedReminderListIdentifier"
-    private var workLogReminderIDs: [UUID: String] = [:]
-    private var workLogReminderQueue: Task<Void, Never>?
+    private var taskReminderIDs: [UUID: String] = [:]
+    private var reminderSyncQueue: Task<Void, Never>?
 
     private init() {}
 
@@ -184,14 +184,15 @@ final class CalendarReminderSyncService {
     /// Work log tasks that are still open are copied into each new day's log as new items,
     /// so they are matched by task name instead of by item: each task has one reminder, and it
     /// shows the state from the most recent work log. Older logs never overwrite a newer state,
-    /// and copies made by older versions of the app are removed.
+    /// and copies made by earlier versions of the app are removed.
     func syncWorkLogReminder(
         itemID: UUID,
         task: String,
         statusText: String,
         logDate: Date,
         isCompleted: Bool,
-        existingIdentifier: String?
+        existingIdentifier: String?,
+        createsMissing: Bool = true
     ) async -> String? {
         let title = task.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !title.isEmpty,
@@ -202,17 +203,78 @@ final class CalendarReminderSyncService {
             return existingIdentifier
         }
 
-        // Saves from one note can overlap (one per keystroke); run them one at a time so the
-        // second one sees the reminder the first one created.
-        let previous = workLogReminderQueue
-        let current = Task { @MainActor () -> String? in
-            await previous?.value
-            return await self.applyWorkLogReminder(
+        return await serializedReminderSync {
+            await self.applyWorkLogReminder(
                 itemID: itemID, title: title, statusText: statusText, logDate: logDate,
-                isCompleted: isCompleted, existingIdentifier: existingIdentifier, list: list, url: url
+                isCompleted: isCompleted, existingIdentifier: existingIdentifier, list: list, url: url,
+                createsMissing: createsMissing
             )
         }
-        workLogReminderQueue = Task { _ = await current.value }
+    }
+
+    /// Meeting and exhibition tasks: one reminder per task item, found through a link stored
+    /// in the reminder, which (unlike the reminder's identifier) is the same on every device.
+    func syncReminder(
+        itemID: UUID,
+        title: String,
+        detail: String,
+        assignees: [String],
+        dueDate: Date,
+        isCompleted: Bool,
+        existingIdentifier: String?,
+        createsMissing: Bool = true
+    ) async -> String? {
+        let trimmedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedTitle.isEmpty,
+              defaults.bool(forKey: "integration.syncTasksWithReminders"),
+              await hasReminderAccess(requestIfNeeded: true),
+              let list = selectedCalendar(for: .reminder, identifierKey: reminderListIdentifierKey),
+              let url = URL(string: "biznote://task/\(itemID.uuidString)") else {
+            return existingIdentifier
+        }
+
+        return await serializedReminderSync {
+            let due = self.minuteDate(dueDate)
+            let infos = await self.reminderInfos(in: list)
+            let matches = infos.filter { $0.url == url }
+            // Copies made by earlier versions carry no link: same name and same due time.
+            let legacy = infos.filter { $0.url == nil && $0.title == trimmedTitle && $0.due == due }
+            let existing = self.reminder(withIdentifier: self.taskReminderIDs[itemID] ?? existingIdentifier)
+
+            let candidates = self.reminders(for: matches) + (existing.map { [$0] } ?? []) + self.reminders(for: legacy)
+            guard createsMissing || !candidates.isEmpty else { return existingIdentifier }
+            let reminder = candidates.first ?? EKReminder(eventStore: self.eventStore)
+            var duplicates = candidates.filter { $0 !== reminder }
+            if let existing, existing !== reminder, existing.url != nil, existing.url != url {
+                duplicates.removeAll { $0 === existing }
+            }
+
+            reminder.calendar = list
+            reminder.title = trimmedTitle
+            reminder.notes = self.reminderNotes(detail: detail, assignees: assignees)
+            reminder.dueDateComponents = Calendar.current.dateComponents(
+                [.year, .month, .day, .hour, .minute], from: dueDate
+            )
+            reminder.isCompleted = isCompleted
+            reminder.url = url
+
+            guard let identifier = self.commit(reminder, removing: duplicates) else { return existingIdentifier }
+            self.taskReminderIDs[itemID] = identifier
+            return identifier
+        }
+    }
+
+    /// Runs reminder updates one at a time, so a save that follows another (one per keystroke,
+    /// or one per item during a full sync) sees the reminder the previous one created.
+    private func serializedReminderSync(
+        _ operation: @escaping @MainActor () async -> String?
+    ) async -> String? {
+        let previous = reminderSyncQueue
+        let current = Task { @MainActor () -> String? in
+            await previous?.value
+            return await operation()
+        }
+        reminderSyncQueue = Task { _ = await current.value }
         return await current.value
     }
 
@@ -224,31 +286,37 @@ final class CalendarReminderSyncService {
         isCompleted: Bool,
         existingIdentifier: String?,
         list: EKCalendar,
-        url: URL
+        url: URL,
+        createsMissing: Bool
     ) async -> String? {
-        let knownIdentifier = workLogReminderIDs[itemID] ?? existingIdentifier
-        let existing = knownIdentifier.flatMap { eventStore.calendarItem(withIdentifier: $0) as? EKReminder }
-        let matches = await workLogReminderIdentifiers(in: list, url: url)
-            .compactMap { eventStore.calendarItem(withIdentifier: $0) as? EKReminder }
+        let key = WorkLogLink.taskKey(title)
+        let infos = await reminderInfos(in: list)
+        let matches = reminders(for: infos.filter { $0.url == url })
+        // Copies made by earlier versions carry no link: same task name, status as the note.
+        let legacy = reminders(for: infos.filter {
+            $0.url == nil && WorkLogLink.taskKey($0.title) == key && Self.workLogStatusNames.contains($0.notes)
+        })
+        let existing = reminder(withIdentifier: taskReminderIDs[itemID] ?? existingIdentifier)
 
         let reminder: EKReminder
-        if let newest = matches.max(by: { reminderDueDate($0) < reminderDueDate($1) }) {
+        if let newest = (matches.isEmpty ? legacy : matches).max(by: { reminderDueDate($0) < reminderDueDate($1) }) {
             reminder = newest
         } else if let existing, reminderDueDate(existing) <= logDate {
-            // The task was renamed, or this is a reminder made before task matching existed.
+            // The task was renamed: keep its reminder under the new name.
             reminder = existing
-        } else {
+        } else if createsMissing {
             reminder = EKReminder(eventStore: eventStore)
+        } else {
+            return existingIdentifier
         }
 
-        var duplicates = matches.filter { $0 !== reminder }
+        var duplicates = (matches + legacy).filter { $0 !== reminder }
         if let existing, existing !== reminder, existing.url == nil || existing.url == url,
            !duplicates.contains(where: { $0 === existing }) {
             duplicates.append(existing)
         }
 
-        let isNew = reminder.calendar == nil
-        if isNew || reminderDueDate(reminder) <= logDate {
+        if reminder.calendar == nil || reminderDueDate(reminder) <= logDate {
             reminder.calendar = list
             reminder.title = title
             reminder.notes = statusText
@@ -259,6 +327,17 @@ final class CalendarReminderSyncService {
             reminder.url = url
         }
 
+        guard let identifier = commit(reminder, removing: duplicates) else { return existingIdentifier }
+        taskReminderIDs[itemID] = identifier
+        return identifier
+    }
+
+    /// How earlier versions filled a work log reminder's notes (the task status, Korean or English).
+    private static let workLogStatusNames: Set<String> = [
+        "할 일", "진행중", "진행 중", "완료", "보류", "To-Do", "To Do", "In Progress", "Done", "On Hold"
+    ]
+
+    private func commit(_ reminder: EKReminder, removing duplicates: [EKReminder]) -> String? {
         do {
             if reminder.hasChanges {
                 try eventStore.save(reminder, commit: false)
@@ -267,24 +346,49 @@ final class CalendarReminderSyncService {
                 try eventStore.remove(duplicate, commit: false)
             }
             try eventStore.commit()
-            workLogReminderIDs[itemID] = reminder.calendarItemIdentifier
             return reminder.calendarItemIdentifier
         } catch {
             eventStore.reset()
-            return existingIdentifier
+            return nil
         }
     }
 
-    private func workLogReminderIdentifiers(in list: EKCalendar, url: URL) async -> [String] {
+    private struct ReminderInfo: Sendable {
+        let identifier: String
+        let url: URL?
+        let title: String
+        let notes: String
+        let due: Date?
+    }
+
+    private func reminderInfos(in list: EKCalendar) async -> [ReminderInfo] {
         let predicate = eventStore.predicateForReminders(in: [list])
         return await withCheckedContinuation { continuation in
             eventStore.fetchReminders(matching: predicate) { reminders in
-                let identifiers = (reminders ?? [])
-                    .filter { $0.url == url }
-                    .map(\.calendarItemIdentifier)
-                continuation.resume(returning: identifiers)
+                let infos = (reminders ?? []).map { reminder in
+                    ReminderInfo(
+                        identifier: reminder.calendarItemIdentifier,
+                        url: reminder.url,
+                        title: (reminder.title ?? "").trimmingCharacters(in: .whitespacesAndNewlines),
+                        notes: (reminder.notes ?? "").trimmingCharacters(in: .whitespacesAndNewlines),
+                        due: reminder.dueDateComponents.flatMap { Calendar.current.date(from: $0) }
+                    )
+                }
+                continuation.resume(returning: infos)
             }
         }
+    }
+
+    private func reminders(for infos: [ReminderInfo]) -> [EKReminder] {
+        infos.compactMap { reminder(withIdentifier: $0.identifier) }
+    }
+
+    private func reminder(withIdentifier identifier: String?) -> EKReminder? {
+        identifier.flatMap { eventStore.calendarItem(withIdentifier: $0) as? EKReminder }
+    }
+
+    private func minuteDate(_ date: Date) -> Date? {
+        Calendar.current.date(from: Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: date))
     }
 
     private func reminderDueDate(_ reminder: EKReminder) -> Date {
@@ -293,48 +397,12 @@ final class CalendarReminderSyncService {
 
     /// Identifies a work log task by its name, ignoring case and extra spaces.
     private func workLogReminderURL(for title: String) -> URL? {
-        let key = WorkLogLink.taskKey(title)
         var components = URLComponents()
         components.scheme = "biznote"
         components.host = "work-log"
         components.path = "/task"
-        components.queryItems = [URLQueryItem(name: "name", value: key)]
+        components.queryItems = [URLQueryItem(name: "name", value: WorkLogLink.taskKey(title))]
         return components.url
-    }
-
-    func syncReminder(
-        title: String,
-        detail: String,
-        assignees: [String],
-        dueDate: Date,
-        isCompleted: Bool,
-        existingIdentifier: String?
-    ) async -> String? {
-        let trimmedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmedTitle.isEmpty,
-              defaults.bool(forKey: "integration.syncTasksWithReminders"),
-              await hasReminderAccess(requestIfNeeded: true),
-              let list = selectedCalendar(for: .reminder, identifierKey: reminderListIdentifierKey) else {
-            return existingIdentifier
-        }
-
-        let reminder = existingIdentifier
-            .flatMap { eventStore.calendarItem(withIdentifier: $0) as? EKReminder }
-            ?? EKReminder(eventStore: eventStore)
-
-        reminder.calendar = list
-        reminder.title = trimmedTitle
-        reminder.notes = reminderNotes(detail: detail, assignees: assignees)
-        reminder.dueDateComponents = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: dueDate)
-        reminder.isCompleted = isCompleted
-
-        do {
-            try eventStore.save(reminder, commit: true)
-            return reminder.calendarItemIdentifier
-        } catch {
-            eventStore.reset()
-            return existingIdentifier
-        }
     }
 
     private func destinations(for entityType: EKEntityType) -> [Destination] {
@@ -425,6 +493,128 @@ final class CalendarReminderSyncService {
         ]
         .compactMap { $0 }
         .joined(separator: "\n")
+    }
+}
+
+extension CalendarReminderSyncService {
+    /// Sends every note's tasks to Reminders. Also run once after an update, so reminders
+    /// duplicated by earlier versions are merged without editing each note.
+    /// Merges reminders that earlier versions duplicated, once per device after the update.
+    /// It only merges and relinks; reminders the person deleted are not created again.
+    func mergeDuplicateRemindersOnce(in context: ModelContext) async {
+        let doneKey = "integration.reminderDuplicatesMerged.v1"
+        guard defaults.bool(forKey: "integration.syncTasksWithReminders"),
+              !defaults.bool(forKey: doneKey),
+              await hasReminderAccess(requestIfNeeded: false) else { return }
+        await syncAllTasks(in: context, createsMissing: false)
+        defaults.set(true, forKey: doneKey)
+    }
+
+    func syncAllTasks(in context: ModelContext, createsMissing: Bool = true) async {
+        guard let notes = try? context.fetch(FetchDescriptor<Note>()) else { return }
+        var changed = false
+
+        for note in notes where !note.isCustomCategory {
+            switch note.category {
+            case .workLog:
+                guard var data = TemplateCoder.decode(WorkLogTemplateData.self, from: note.templateData) else { continue }
+                let synced = await syncWorkLogItems(data.workItems, dueDate: data.date, createsMissing: createsMissing)
+                if synced != data.workItems {
+                    data.workItems = synced
+                    note.templateData = TemplateCoder.encode(data)
+                    changed = true
+                }
+            case .meetingMinutes:
+                guard var data = TemplateCoder.decode(MeetingMinutesTemplateData.self, from: note.templateData) else { continue }
+                let synced = await syncMeetingItems(data.actionItems, createsMissing: createsMissing)
+                if synced != data.actionItems {
+                    data.actionItems = synced
+                    note.templateData = TemplateCoder.encode(data)
+                    changed = true
+                }
+            case .exhibition:
+                guard var data = TemplateCoder.decode(ExhibitionTemplateData.self, from: note.templateData) else { continue }
+                let synced = await syncExhibitionItems(data.tasks, createsMissing: createsMissing)
+                if synced != data.tasks {
+                    data.tasks = synced
+                    note.templateData = TemplateCoder.encode(data)
+                    changed = true
+                }
+            }
+        }
+
+        if changed {
+            try? context.save()
+        }
+    }
+
+    private func syncWorkLogItems(
+        _ items: [WorkLogTemplateData.WorkItem],
+        dueDate: Date,
+        createsMissing: Bool
+    ) async -> [WorkLogTemplateData.WorkItem] {
+        var synced = items
+        for index in synced.indices {
+            let item = synced[index]
+            guard !item.task.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { continue }
+            let reminderID = await syncWorkLogReminder(
+                itemID: item.id,
+                task: item.task,
+                statusText: item.status.localizedName,
+                logDate: dueDate,
+                isCompleted: item.status == .done,
+                existingIdentifier: item.reminderIdentifier,
+                createsMissing: createsMissing
+            )
+            synced[index].reminderIdentifier = reminderID
+        }
+        return synced
+    }
+
+    private func syncMeetingItems(
+        _ items: [MeetingMinutesTemplateData.ActionItem],
+        createsMissing: Bool
+    ) async -> [MeetingMinutesTemplateData.ActionItem] {
+        var synced = items
+        for index in synced.indices {
+            let item = synced[index]
+            guard !item.task.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { continue }
+            let reminderID = await syncReminder(
+                itemID: item.id,
+                title: item.task,
+                detail: item.detail,
+                assignees: item.assignees,
+                dueDate: item.dueDate,
+                isCompleted: item.isCompleted,
+                existingIdentifier: item.reminderIdentifier,
+                createsMissing: createsMissing
+            )
+            synced[index].reminderIdentifier = reminderID
+        }
+        return synced
+    }
+
+    private func syncExhibitionItems(
+        _ items: [ExhibitionTemplateData.TaskItem],
+        createsMissing: Bool
+    ) async -> [ExhibitionTemplateData.TaskItem] {
+        var synced = items
+        for index in synced.indices {
+            let item = synced[index]
+            guard !item.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { continue }
+            let reminderID = await syncReminder(
+                itemID: item.id,
+                title: item.title,
+                detail: item.detail,
+                assignees: item.assignees,
+                dueDate: item.dueDate,
+                isCompleted: item.isCompleted,
+                existingIdentifier: item.reminderIdentifier,
+                createsMissing: createsMissing
+            )
+            synced[index].reminderIdentifier = reminderID
+        }
+        return synced
     }
 }
 

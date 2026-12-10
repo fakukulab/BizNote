@@ -595,6 +595,7 @@ struct MeetingMinutesTemplateSection: View {
             let itemID = item.id
             Task {
                 let reminderID = await CalendarReminderSyncService.shared.syncReminder(
+                    itemID: item.id,
                     title: item.task,
                     detail: item.detail,
                     assignees: item.assignees,

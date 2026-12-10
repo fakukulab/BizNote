@@ -83,6 +83,9 @@ struct ContentView: View {
         .onOpenURL { url in
             linkedNote = WorkLogLink.note(for: url, in: context)
         }
+        .task {
+            await CalendarReminderSyncService.shared.mergeDuplicateRemindersOnce(in: context)
+        }
         .sheet(item: $linkedNote) { note in
             NavigationStack {
                 NoteDetailView(note: note)
