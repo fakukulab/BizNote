@@ -115,11 +115,7 @@ final class CalendarReminderSyncService {
         let url = workLogEventURL(entry.id, noteID: noteID)
         let event = findWorkLogEvent(entry, url: url) ?? EKEvent(eventStore: eventStore)
         if event.calendar == nil {
-            let selected = defaults.string(forKey: calendarIdentifierKey)
-                .flatMap { eventStore.calendar(withIdentifier: $0) }
-            guard let calendar = selected?.allowsContentModifications == true
-                    ? selected : eventStore.defaultCalendarForNewEvents,
-                  calendar.allowsContentModifications else { return nil }
+            guard let calendar = workLogCalendar() else { return nil }
             event.calendar = calendar
         }
         event.title = entry.title
@@ -171,9 +167,9 @@ final class CalendarReminderSyncService {
         let notes: String?
     }
 
-    /// Events entered directly in Calendar on a work log's day, from every calendar the person
-    /// can edit (subscribed calendars such as holidays are left out). Events BizNote made for
-    /// work logs are skipped: they are already listed from the work log itself.
+    /// Events on a work log's day from the calendar work log events sync with (the one chosen
+    /// in Settings). Events BizNote made for work logs are skipped: they are already listed
+    /// from the work log itself.
     func calendarEvents(forWorkLogDate date: Date) -> [WorkLogCalendarEvent] {
         guard defaults.bool(forKey: Self.workLogCalendarSyncKey) else { return [] }
         switch EKEventStore.authorizationStatus(for: .event) {
@@ -182,11 +178,10 @@ final class CalendarReminderSyncService {
         default:
             return []
         }
-        let calendars = eventStore.calendars(for: .event).filter(\.allowsContentModifications)
-        guard !calendars.isEmpty else { return [] }
+        guard let calendar = workLogCalendar() else { return [] }
         let start = Calendar.current.startOfDay(for: date)
         let predicate = eventStore.predicateForEvents(withStart: start, end: allDayEndDate(for: date),
-                                                     calendars: calendars)
+                                                     calendars: [calendar])
         return eventStore.events(matching: predicate)
             .filter { !Self.isWorkLogEvent($0) }
             .sorted { $0.compareStartDate(with: $1) == .orderedAscending }
@@ -197,6 +192,17 @@ final class CalendarReminderSyncService {
                     isAllDay: event.isAllDay, location: event.location, notes: event.notes
                 )
             }
+    }
+
+    /// The calendar work log events are saved to: the one chosen in Settings, or the default
+    /// calendar when none is chosen.
+    private func workLogCalendar() -> EKCalendar? {
+        let selected = defaults.string(forKey: calendarIdentifierKey)
+            .flatMap { eventStore.calendar(withIdentifier: $0) }
+        guard let calendar = selected?.allowsContentModifications == true
+                ? selected : eventStore.defaultCalendarForNewEvents,
+              calendar.allowsContentModifications else { return nil }
+        return calendar
     }
 
     private static func isWorkLogEvent(_ event: EKEvent) -> Bool {
